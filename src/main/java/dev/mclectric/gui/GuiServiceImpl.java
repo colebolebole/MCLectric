@@ -25,6 +25,7 @@ import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -108,17 +109,55 @@ public final class GuiServiceImpl implements GuiService, Listener {
         Inventory top = e.getView().getTopInventory();
         if (!(top.getHolder() instanceof GuiHolder holder)) return;
         e.setCancelled(true);
-
-        int raw = e.getRawSlot();
-        if (raw < 0 || raw >= top.getSize()) return;
         if (!(e.getWhoClicked() instanceof Player p)) return;
 
-        Node node = s.network.node(holder.world(), holder.nodeId());
-        if (node == null || !expectedType(holder, node)) {
-            p.closeInventory();
+        int raw = e.getRawSlot();
+        ClickType click = e.getClick();
+
+        // Shift-click a breaker in your own inventory: auto-install it into the panel.
+        if (raw >= top.getSize() && click.isShiftClick() && holder instanceof GuiHolder.Panel
+                && e.getClickedInventory() != null) {
+            Inventory from = e.getClickedInventory();
+            int fromSlot = e.getSlot();
+            later(p, top, holder, node -> {
+                ItemStack stack = from.getItem(fromSlot);
+                if (stack == null || stack.isEmpty()) return;
+                if (panels.quickInstall(p, top, node, stack)) {
+                    stack.setAmount(stack.getAmount() - 1);
+                    from.setItem(fromSlot, stack.getAmount() > 0 ? stack : null);
+                }
+            });
             return;
         }
-        ClickType click = e.getClick();
+        if (raw < 0 || raw >= top.getSize()) return;
+        later(p, top, holder, node -> dispatch(p, top, holder, node, raw, click));
+    }
+
+    /**
+     * Dragging an item onto a single slot is how many players "place" a breaker; treat a drag that
+     * touches exactly one panel slot as a left-click on it.
+     */
+    @EventHandler(ignoreCancelled = false)
+    public void onDrag(InventoryDragEvent e) {
+        Inventory top = e.getView().getTopInventory();
+        if (!(top.getHolder() instanceof GuiHolder holder)) return;
+        int topSlot = -1;
+        int topCount = 0;
+        for (int raw : e.getRawSlots()) {
+            if (raw < top.getSize()) {
+                topSlot = raw;
+                topCount++;
+            }
+        }
+        if (topCount == 0) return;
+        e.setCancelled(true); // the cursor is restored to its pre-drag stack
+        if (topCount != 1 || !(holder instanceof GuiHolder.Panel)) return;
+        if (!(e.getWhoClicked() instanceof Player p)) return;
+        int slot = topSlot;
+        later(p, top, holder, node -> panels.click(p, top, node, slot, ClickType.LEFT));
+    }
+
+    private void dispatch(Player p, Inventory top, GuiHolder holder, Node node, int raw, ClickType click) {
         if (holder instanceof GuiHolder.Panel) {
             panels.click(p, top, node, raw, click);
         } else if (holder instanceof GuiHolder.CircuitSelect cs) {
@@ -130,16 +169,20 @@ public final class GuiServiceImpl implements GuiService, Listener {
         }
     }
 
-    @EventHandler(ignoreCancelled = false)
-    public void onDrag(InventoryDragEvent e) {
-        Inventory top = e.getView().getTopInventory();
-        if (!(top.getHolder() instanceof GuiHolder)) return;
-        for (int raw : e.getRawSlots()) {
-            if (raw < top.getSize()) {
-                e.setCancelled(true);
+    /**
+     * Runs a GUI action on the next tick. Changing the cursor or inventory inside a cancelled
+     * click/drag event is unreliable (the client is resynced afterwards), so all work is deferred.
+     */
+    private void later(Player p, Inventory top, GuiHolder holder, java.util.function.Consumer<Node> action) {
+        Bukkit.getScheduler().runTask(s.plugin, () -> {
+            if (!p.isOnline() || p.getOpenInventory().getTopInventory() != top) return;
+            Node node = s.network.node(holder.world(), holder.nodeId());
+            if (node == null || !expectedType(holder, node)) {
+                p.closeInventory();
                 return;
             }
-        }
+            action.accept(node);
+        });
     }
 
     // ---- helpers -----------------------------------------------------------------------

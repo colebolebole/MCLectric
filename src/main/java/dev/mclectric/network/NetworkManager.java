@@ -22,6 +22,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.Tag;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
@@ -69,6 +70,7 @@ public final class NetworkManager implements Listener {
 
     private final Map<String, WorldState> worlds = new HashMap<>();
     private final List<SolveListener> listeners = new CopyOnWriteArrayList<>();
+    private final PanelSign panelSign = new PanelSign();
     private BukkitTask task;
     private long tick;
 
@@ -140,7 +142,10 @@ public final class NetworkManager implements Listener {
         Chunk c = e.getChunk();
         for (Node n : ws.graph.nodes()) {
             BlockKey k = n.key();
-            if (k.x() >> 4 == c.getX() && k.z() >> 4 == c.getZ()) applyVisual(e.getWorld(), n, ws.result.node(n.id()));
+            if (k.x() >> 4 == c.getX() && k.z() >> 4 == c.getZ()) {
+                panelSign.forget(n.id());
+                applyVisual(e.getWorld(), n, ws.result.node(n.id()));
+            }
         }
     }
 
@@ -246,6 +251,7 @@ public final class NetworkManager implements Listener {
         if (n.isEmpty()) return null;
         List<Link> links = ws.graph.removeNode(n.get().id());
         ws.samples.remove(n.get().id());
+        panelSign.forget(n.get().id());
         changed(ws);
         return new Removed(n.get(), links);
     }
@@ -431,6 +437,8 @@ public final class NetworkManager implements Listener {
                 l.setLit(lit);
                 b.setBlockData(l, false);
             }
+        } else if (n.type() == NodeType.PANEL && Tag.ALL_SIGNS.isTagged(b.getType())) {
+            panelSign.apply(b, n, report);
         } else if (n.type() == NodeType.SWITCH && b.getType() == Material.LEVER) {
             BlockData data = b.getBlockData();
             if (data instanceof Powerable p && p.isPowered() != n.switchOn()) {

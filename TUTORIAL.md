@@ -135,12 +135,24 @@ Build poles from fences (or any column you like) and place a **Utility Pole Insu
 
 ### Step 4 — Place the step-down transformer and the panel
 1. Near the house, place a **Step-Down Transformer (7.2kV → 120V)**.
-2. Inside the house, place an **Electrical Panel (120V)**. It's an iron trapdoor, so put it on a wall for that breaker-box look.
+2. Inside the house, place an **Electrical Panel (120V)**. It's a sign: put it on a wall for that breaker-box look, or stand it on the floor. The plugin writes the faceplate and keeps it updated with a glowing live readout, for example:
+   ```
+   ⚡ PANEL ⚡
+   120V · 100A
+   ON  1.5A
+   ▮▯▯▯▯▯ 2%
+   ```
+   The third line shows the status (`NO POWER`, `MAIN TRIPPED`, `NEEDS XFMR`, `BURNT OUT`, …). The last line is a load bar, or a warning such as `⚠ 2 TRIPPED`. Players can't edit the sign.
 
 ### Step 5 — Install breakers
 1. Right-click the panel to open its window.
-2. Pick up a **100A Main Breaker** on your cursor and click the **main breaker slot** (top-middle).
-3. Pick up a **15A Breaker** and click the **Circuit 1** slot.
+2. Put the **100A Main Breaker** in the **main breaker slot** (top-middle).
+3. Put a **15A Breaker** in the **Circuit 1** slot.
+
+There are three ways to install a breaker:
+- Pick it up and **click** the slot.
+- Pick it up and **drag** it onto the slot.
+- **Shift-click** it in your own inventory. Main breakers go to the main slot; circuit breakers fill the first empty circuit.
 
 Controls in the panel window:
 - **Left-click** a breaker to switch it ON/OFF, or to reset it after a trip.

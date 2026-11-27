@@ -1,6 +1,8 @@
 package dev.mclectric.listener;
 
 import com.destroystokyo.paper.event.block.BlockDestroyEvent;
+import io.papermc.paper.event.player.PlayerOpenSignEvent;
+import org.bukkit.event.block.SignChangeEvent;
 import dev.mclectric.Services;
 import dev.mclectric.core.BreakerSlot;
 import dev.mclectric.core.CableType;
@@ -147,6 +149,28 @@ public final class BlockListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onPistonRetract(BlockPistonRetractEvent e) {
         if (anyNode(e.getBlocks())) e.setCancelled(true);
+    }
+
+    // =====================================================================================
+    // panel signs: the plugin writes the faceplate; players never edit it
+    // =====================================================================================
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onOpenSign(PlayerOpenSignEvent e) {
+        Block block = e.getSign().getBlock();
+        boolean placingPanel = e.getCause() == PlayerOpenSignEvent.Cause.PLACE
+                && (isPanelItem(e.getPlayer().getInventory().getItemInMainHand())
+                    || isPanelItem(e.getPlayer().getInventory().getItemInOffHand()));
+        if (placingPanel || s.network.nodeAt(block).isPresent()) e.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onSignChange(SignChangeEvent e) {
+        if (s.network.nodeAt(e.getBlock()).isPresent()) e.setCancelled(true);
+    }
+
+    private boolean isPanelItem(ItemStack stack) {
+        return s.items.identify(stack).map(i -> i.nodeType() == NodeType.PANEL).orElse(false);
     }
 
     // =====================================================================================

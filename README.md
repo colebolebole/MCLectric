@@ -22,7 +22,7 @@ The jar is written to `build/libs/MCLectric-<version>.jar`. Drop it into the ser
 | Wind Turbine | lightning rod | Up to 2.5 kW. Stronger higher up and in storms; nearby blocks rob it of wind; it feathers above 25 m/s. |
 | Utility Pole Insulator | end rod | Junction for line segments. Carries any voltage. Lightning can burn it out. |
 | Step-Up / Step-Down Transformer | iron block | Output = input × secondary/primary. Taps (120 V / 230 V / 7.2 kV / 14.4 kV) and kVA size are set in its GUI while de-energized. |
-| Electrical Panel (120 V / 230 V) | iron trapdoor | Holds a main breaker plus 12 circuit breakers. Must be fed by a transformer. |
+| Electrical Panel (120 V / 230 V) | pale oak sign | Holds a main breaker plus 12 circuit breakers. Must be fed by a transformer. The sign face shows live voltage, status and load. |
 | Circuit Breakers 15–50 A, Main 100/200 A | — | Installed in the panel GUI. Trip on overcurrent: thermal (time-delayed) or instant at 5×. |
 | Light Switch (120 V / 230 V) | lever | Optional between a circuit and its lamps. |
 | Redstone Lamp (120 V / 230 V) | redstone lamp | 60 W load. Controlled only by the grid, not by vanilla redstone. |

@@ -221,20 +221,10 @@ final class PanelGui {
                 info(p, main ? "Hold a main breaker to install here." : "Hold a breaker to install here.");
                 return;
             }
-            Optional<McItem> held = s.items.identify(cursor);
-            boolean fits = held.isPresent() && (main ? held.get().isMainBreaker() : held.get().isBreaker());
-            if (!fits) {
-                error(p, main ? "That slot needs a main breaker." : "That slot needs a circuit breaker.");
-                return;
+            if (tryInstall(p, panel, which, cursor)) {
+                takeOneFromCursor(p, cursor);
+                render(inv, panel, false);
             }
-            if (panel.burnt()) {
-                error(p, "The panel is burnt out - replace it first.");
-                return;
-            }
-            s.network.setBreaker(panel, which, new BreakerSlot(held.get().amps()));
-            takeOneFromCursor(p, cursor);
-            clickSound(p);
-            render(inv, panel, false);
             return;
         }
 
@@ -270,6 +260,60 @@ final class PanelGui {
         s.network.markDirty(panel.key().world());
         clickSound(p);
         render(inv, panel, false);
+    }
+
+    /**
+     * Installs one breaker from {@code item} into an empty slot ({@link SimEvent#MAIN} or a circuit).
+     * The caller removes the item from wherever it came from when this returns true.
+     */
+    boolean tryInstall(Player p, Node panel, int which, ItemStack item) {
+        boolean main = which == SimEvent.MAIN;
+        Optional<McItem> held = s.items.identify(item);
+        boolean fits = held.isPresent() && (main ? held.get().isMainBreaker() : held.get().isBreaker());
+        if (!fits) {
+            if (held.isPresent() && (held.get().isMainBreaker() || held.get().isBreaker())) {
+                error(p, main ? "The main slot needs a main breaker (100A/200A)."
+                        : "Main breakers go in the top-middle main slot.");
+            } else {
+                error(p, main ? "That slot needs a main breaker." : "That slot needs a circuit breaker.");
+            }
+            return false;
+        }
+        if (panel.burnt()) {
+            error(p, "The panel is burnt out - replace it first.");
+            return false;
+        }
+        PanelState st = panel.panel();
+        if ((main ? st.main() : st.circuit(which)) != null) {
+            error(p, "That slot already has a breaker.");
+            return false;
+        }
+        s.network.setBreaker(panel, which, new BreakerSlot(held.get().amps()));
+        clickSound(p);
+        return true;
+    }
+
+    /**
+     * Shift-click from the player's inventory: main breakers go to the main slot, branch breakers
+     * to the first empty circuit. @return true if one breaker was installed.
+     */
+    boolean quickInstall(Player p, Inventory inv, Node panel, ItemStack item) {
+        Optional<McItem> held = s.items.identify(item);
+        if (held.isEmpty() || !(held.get().isBreaker() || held.get().isMainBreaker())) return false;
+        int target = NO_SLOT;
+        if (held.get().isMainBreaker()) {
+            if (panel.panel().main() == null) target = SimEvent.MAIN;
+        } else {
+            int count = Math.min(panel.panel().slotCount(), MAX_CIRCUITS);
+            for (int i = 0; i < count && target == NO_SLOT; i++) if (panel.panel().circuit(i) == null) target = i;
+        }
+        if (target == NO_SLOT) {
+            error(p, held.get().isMainBreaker() ? "A main breaker is already installed." : "No empty circuit slots.");
+            return false;
+        }
+        boolean ok = tryInstall(p, panel, target, item);
+        if (ok) render(inv, panel, false);
+        return ok;
     }
 
     void select(Player p, Node panel, int slot, IntConsumer onSelect) {

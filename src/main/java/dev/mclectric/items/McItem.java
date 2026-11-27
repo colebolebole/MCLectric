@@ -23,8 +23,8 @@ public enum McItem {
     TRANSFORMER_STEP_DOWN_120("transformer_step_down_120", "Step-Down Transformer (7.2kV → 120V)", Material.IRON_BLOCK, NodeType.TRANSFORMER, 7200, 0),
     TRANSFORMER_STEP_DOWN_230("transformer_step_down_230", "Step-Down Transformer (7.2kV → 230V)", Material.IRON_BLOCK, NodeType.TRANSFORMER, 7200, 0),
     // ---- distribution ----
-    PANEL_120("panel_120", "Electrical Panel (120V)", Material.IRON_TRAPDOOR, NodeType.PANEL, 120, 0),
-    PANEL_230("panel_230", "Electrical Panel (230V)", Material.IRON_TRAPDOOR, NodeType.PANEL, 230, 0),
+    PANEL_120("panel_120", "Electrical Panel (120V)", Material.PALE_OAK_SIGN, NodeType.PANEL, 120, 0),
+    PANEL_230("panel_230", "Electrical Panel (230V)", Material.PALE_OAK_SIGN, NodeType.PANEL, 230, 0),
     SWITCH_120("switch_120", "Light Switch (120V)", Material.LEVER, NodeType.SWITCH, 120, 0),
     SWITCH_230("switch_230", "Light Switch (230V)", Material.LEVER, NodeType.SWITCH, 230, 0),
     LAMP_120("lamp_120", "Redstone Lamp (120V)", Material.REDSTONE_LAMP, NodeType.LIGHT, 120, 0),
