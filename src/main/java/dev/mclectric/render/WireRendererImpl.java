@@ -41,6 +41,9 @@ public final class WireRendererImpl implements WireRenderer {
     private static final double GRID_WIDTH = 0.06;
     private static final double PREMISES_WIDTH = 0.04;
     private static final double POLE_TOP = 0.45;
+    /** Transmission conductors: thickness and sideways spacing of the outer phases. */
+    private static final double HV_WIDTH = 0.09;
+    private static final double HV_SPREAD = 0.7;
     private static final double PARTICLE_RANGE = 32.0;
     private static final double PARTICLE_SPACING = 0.75;
     private static final Particle.DustOptions TRAIL = new Particle.DustOptions(Color.fromRGB(176, 96, 32), 0.7f);
@@ -68,7 +71,7 @@ public final class WireRendererImpl implements WireRenderer {
 
         Map<UUID, Link> desired = new LinkedHashMap<>();
         for (Link l : graph.links()) {
-            if (l.cable() != CableType.OVERHEAD) continue;
+            if (!l.cable().aerial()) continue;
             Node up = graph.node(l.from());
             Node down = graph.node(l.to());
             if (up == null || down == null) continue;
@@ -94,7 +97,9 @@ public final class WireRendererImpl implements WireRenderer {
             if (spawned.containsKey(l.id())) continue;
             Node up = graph.node(l.from());
             Node down = graph.node(l.to());
-            spawned.put(l.id(), new Rendered(wname, spawnLink(world, up, down)));
+            List<BlockDisplay> parts = l.cable() == CableType.HIGH_VOLTAGE
+                    ? spawnTransmission(world, up, down) : spawnLink(world, up, down);
+            spawned.put(l.id(), new Rendered(wname, parts));
         }
     }
 
@@ -139,6 +144,36 @@ public final class WireRendererImpl implements WireRenderer {
     }
 
     /**
+     * A transmission line: three parallel conductors (three-phase), spread sideways across the
+     * tower top, thicker and silvery, with a deeper sag than distribution lines.
+     */
+    private List<BlockDisplay> spawnTransmission(World world, Node up, Node down) {
+        List<BlockDisplay> parts = new ArrayList<>();
+        double[] a = attach(up);
+        double[] b = attach(down);
+        double hx = b[0] - a[0], hz = b[2] - a[2];
+        double hlen = Math.hypot(hx, hz);
+        // Horizontal perpendicular to the run: where the three phases sit on the crossarm.
+        double px = hlen < 1e-6 ? 1 : -hz / hlen, pz = hlen < 1e-6 ? 0 : hx / hlen;
+        double length = Math.sqrt(sq(hx) + sq(b[1] - a[1]) + sq(hz));
+        if (length < 1e-6) return parts;
+        double sag = Math.min(3.0, length * 0.045);
+        int segments = (int) Math.clamp(Math.ceil(length / 3.0), 2, 16);
+        for (double offset : new double[] {-HV_SPREAD, 0, HV_SPREAD}) {
+            double[] a2 = {a[0] + px * offset, a[1], a[2] + pz * offset};
+            double[] b2 = {b[0] + px * offset, b[1], b[2] + pz * offset};
+            double[] prev = point(a2, b2, sag, 0.0);
+            for (int i = 1; i <= segments; i++) {
+                double[] next = point(a2, b2, sag, (double) i / segments);
+                BlockDisplay d = spawnSegment(world, prev, next, HV_WIDTH, Material.LIGHT_GRAY_CONCRETE);
+                if (d != null) parts.add(d);
+                prev = next;
+            }
+        }
+        return parts;
+    }
+
+    /**
      * How far along a service drop (0..1) the wire stays visible: up to the first solid block it
      * meets (the house wall), or, if it comes in through an opening, the first point under a roof
      * near the panel. Points inside the upstream block itself are ignored.
@@ -171,6 +206,10 @@ public final class WireRendererImpl implements WireRenderer {
     }
 
     private BlockDisplay spawnSegment(World world, double[] p0, double[] p1, double width) {
+        return spawnSegment(world, p0, p1, width, Material.BLACK_CONCRETE);
+    }
+
+    private BlockDisplay spawnSegment(World world, double[] p0, double[] p1, double width, Material material) {
         Vector3f dir = new Vector3f((float) (p1[0] - p0[0]), (float) (p1[1] - p0[1]), (float) (p1[2] - p0[2]));
         float len = dir.length();
         if (len < 1e-6f) return null;
@@ -183,7 +222,7 @@ public final class WireRendererImpl implements WireRenderer {
         Location loc = new Location(world, p0[0], p0[1], p0[2], 0f, 0f);
 
         return world.spawn(loc, BlockDisplay.class, d -> {
-            d.setBlock(Material.BLACK_CONCRETE.createBlockData());
+            d.setBlock(material.createBlockData());
             d.setPersistent(false);
             d.addScoreboardTag(TAG);
             d.setViewRange(1.5f);

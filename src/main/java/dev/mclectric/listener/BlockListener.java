@@ -263,17 +263,14 @@ public final class BlockListener implements Listener {
             for (int i = 0; i < panel.slotCount(); i++) dropBreaker(w, at, panel.circuit(i), false);
         }
 
-        int overhead = 0;
-        int underground = 0;
+        java.util.Map<CableType, Integer> refunds = new java.util.EnumMap<>(CableType.class);
         ElectricalConfig cfg = s.config;
         for (Link l : removedLinks) {
             double perItem = cfg.cable(l.cable()).blocksPerItem();
             int n = perItem > 0 ? (int) Math.ceil(l.length() / perItem) : 1;
-            if (l.cable() == CableType.UNDERGROUND) underground += n;
-            else overhead += n;
+            refunds.merge(l.cable(), n, Integer::sum);
         }
-        dropStacks(w, at, McItem.CABLE_OVERHEAD, overhead);
-        dropStacks(w, at, McItem.CABLE_UNDERGROUND, underground);
+        refunds.forEach((type, n) -> dropStacks(w, at, McItem.cableFor(type), n));
     }
 
     private void dropBreaker(World w, Location at, BreakerSlot slot, boolean main) {

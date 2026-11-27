@@ -97,6 +97,7 @@ public final class ItemServiceImpl implements ItemService {
         return switch (item) {
             case SOLAR_PANEL, WIND_TURBINE -> NamedTextColor.GREEN;
             case UTILITY_POLE, TRANSFORMER_STEP_UP, TRANSFORMER_STEP_DOWN_120, TRANSFORMER_STEP_DOWN_230 -> NamedTextColor.AQUA;
+            case TRANSFORMER_TRANSMISSION_UP, TRANSFORMER_SUBSTATION, CABLE_HIGH_VOLTAGE -> NamedTextColor.DARK_AQUA;
             case PANEL_120, PANEL_230, SWITCH_120, SWITCH_230, LAMP_120, LAMP_230 -> NamedTextColor.YELLOW;
             case BREAKER_15, BREAKER_20, BREAKER_30, BREAKER_40, BREAKER_50, MAIN_BREAKER_100, MAIN_BREAKER_200 -> NamedTextColor.GOLD;
             case CABLE_OVERHEAD, CABLE_UNDERGROUND -> NamedTextColor.GRAY;
@@ -129,6 +130,21 @@ public final class ItemServiceImpl implements ItemService {
                         : "Steps voltage down for local distribution.");
                 lines.add("Right-click to set taps (only while de-energized).");
             }
+            case TRANSFORMER_TRANSMISSION_UP -> {
+                lines.add("Power-plant step-up: 230 V to 138 kV.");
+                lines.add("Feeds long-range High-Voltage lines.");
+                lines.add("Rated 500 kVA.");
+            }
+            case TRANSFORMER_SUBSTATION -> {
+                lines.add("Substation: 138 kV down to 7.2 kV.");
+                lines.add("Feeds neighbourhood distribution lines.");
+                lines.add("Rated 500 kVA.");
+            }
+            case CABLE_HIGH_VOLTAGE -> {
+                lines.add("Long-range transmission line, rated 230 kV.");
+                lines.add("Spans up to 64 blocks with very low losses.");
+                lines.add("Hold in off-hand while linking.");
+            }
             case PANEL_120, PANEL_230 -> {
                 lines.add("Rated " + volts(item.volts()) + ".");
                 lines.add("Holds breakers for its circuits.");
@@ -153,17 +169,18 @@ public final class ItemServiceImpl implements ItemService {
                 lines.add("Trips to protect the whole panel.");
             }
             case CABLE_OVERHEAD -> {
-                lines.add("Carries power between poles and components.");
-                lines.add("Used by the Lineman's Linking Tool when wiring.");
+                lines.add("Neighbourhood distribution line, rated 14.4 kV.");
+                lines.add("Spans up to 32 blocks between poles.");
+                lines.add("Hold in off-hand while linking.");
             }
             case CABLE_UNDERGROUND -> {
-                lines.add("Buried wire; needs solid ground along its route.");
-                lines.add("Used by the Lineman's Linking Tool when wiring.");
+                lines.add("Buried wire, rated 14.4 kV; needs solid ground.");
+                lines.add("Hold in off-hand while linking.");
             }
             case LINKING_TOOL -> {
                 lines.add("Right-click upstream, then downstream component.");
+                lines.add("Hold cable in your off hand.");
                 lines.add("Sneak + left-click: change mode.");
-                lines.add("Hold in off-hand while linking.");
             }
             case BURNT_COMPONENT -> lines.add("Junk from a burnt-out component.");
         }

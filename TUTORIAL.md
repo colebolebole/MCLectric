@@ -20,7 +20,7 @@ This guide goes from an empty server to a lit house: you install the plugin, gat
    ```
    [MCLectric] MCLectric enabled - grid simulation running.
    ```
-4. The plugin creates `plugins/MCLectric/config.yml`; Part 6 covers it. Grids are saved in `plugins/MCLectric/networks/<world>.json`.
+4. The plugin creates `plugins/MCLectric/config.yml`; Part 7 covers it. Grids are saved in `plugins/MCLectric/networks/<world>.json`.
 
 ### Permissions
 | Permission | Default | Allows |
@@ -57,6 +57,9 @@ The jar appears in `build\libs\`.
 /mcl give @s lamp_120 6
 /mcl give @s cable_overhead 64
 /mcl give @s cable_underground 32
+/mcl give @s cable_high_voltage 64
+/mcl give @s transformer_transmission_up
+/mcl give @s transformer_substation
 ```
 
 ### Survival: crafting recipes
@@ -70,6 +73,8 @@ Every recipe is shaped. Letters: **I** iron ingot, **C** copper ingot, **G** gla
 | Step-Up Transformer (230V → 7.2kV) | `CCC` / `IXI` / `III` | 1 |
 | Step-Down Transformer (7.2kV → 120V) | `III` / `IXI` / `CCC` | 1 |
 | Step-Down Transformer (7.2kV → 230V) | `III` / `IXI` / `CQC` | 1 |
+| Transmission Step-Up (230V → 138kV) | `CCC` / `XDX` / `III` | 1 |
+| Substation Transformer (138kV → 7.2kV) | `III` / `XDX` / `CCC` | 1 |
 | Electrical Panel (120V) | `III` / `IRI` / `ICI` | 1 |
 | Electrical Panel (230V) | `III` / `IRI` / `IQI` | 1 |
 | Light Switch (120V) | lever above **C** | 1 |
@@ -81,6 +86,7 @@ Every recipe is shaped. Letters: **I** iron ingot, **C** copper ingot, **G** gla
 | 200A Main Breaker | `DPD` / `RRR` | 1 |
 | Overhead Cable | `MMM` / `MCM` / `MMM` | 8 |
 | Underground Cable | `WCW` | 4 |
+| High-Voltage Cable | `III` / `CCC` / `III` | 8 |
 | Lineman's Linking Tool | ` IC` / ` SI` / `S  ` | 1 |
 
 > MCLectric items can't be used as ingredients in vanilla recipes, so a panel can't be crafted back into iron.
@@ -125,7 +131,7 @@ The example uses one solar panel, a short power line and a single-room house wit
 1. Place a **Solar Panel** in an open spot. It needs clear sky directly above.
 2. Right-click it to open its window. Check that the output voltage is **230V** (the default; the selected button glows). This window also shows live output. A solar panel peaks at 400 W at noon and produces nothing at night.
 
-> **Tip:** Wind Turbines (lightning-rod blocks) give up to 2.5 kW, work at night, and are much stronger high up with open space around them. Mix both kinds for steady power. Every generator on the same line must use the **same** voltage (see Part 5).
+> **Tip:** Wind Turbines (lightning-rod blocks) give up to 2.5 kW, work at night, and are much stronger high up with open space around them. Mix both kinds for steady power. Every generator on the same line must use the **same** voltage (see Part 6).
 
 ### Step 2 — Place the step-up transformer
 Place a **Step-Up Transformer (230V → 7.2kV)** within a few blocks of the solar panel. It comes pre-set, so no configuration is needed.
@@ -219,7 +225,51 @@ Check any component with the tool's **INSPECT** mode (below) or by looking at it
 
 ---
 
-## Part 5 — When things go wrong (on purpose or not)
+## Part 5 — Long-range power: transmission lines
+
+Part 4 used **distribution** lines, the neighbourhood network on short poles at 7.2 kV. To move power across the map, from a wind farm on a mountain to a distant town, build a **transmission** line, just like a real grid:
+
+```
+ POWER PLANT                    TRANSMISSION (long range)                 SUBSTATION          NEIGHBOURHOOD
+┌──────────┐   ┌──────────────┐        ┌───────┐        ┌───────┐   ┌──────────────┐   ┌───────┐   ┌──────────────┐
+│ Turbines │──►│ Transmission │═══════►│ Tower │═══════►│ Tower │══►│  Substation  │──►│ Poles │──►│ Pole xfmr    │──► houses
+│ / Solar  │   │ Step-Up      │  HV    │       │  HV    │       │HV │ 138kV→7.2kV  │   │       │   │ 7.2kV→120V   │
+└──────────┘   │ 230V→138kV   │ cable  └───────┘ cable  └───────┘   └──────────────┘   └───────┘   └──────────────┘
+    230V       └──────────────┘         138kV            138kV                           7.2kV         120V
+```
+
+| | Distribution (Overhead Cable) | Transmission (High-Voltage Cable) |
+|---|---|---|
+| Purpose | Around a neighbourhood | Between towns and power plants |
+| Voltage rating | up to 14.4 kV | up to 230 kV |
+| Max span | 32 blocks | **64 blocks** |
+| Resistance | 0.005 Ω/block | **0.001 Ω/block** |
+| Look | Single black wire | **Three silver conductors** (three-phase), deeper sag |
+| Can feed a house? | Yes (service drop into a panel) | No: step down first |
+
+### Build it
+1. **Power plant.** Wire your generators into a **Transmission Step-Up (230V → 138kV)**. Every generator must be set to **230V**.
+2. **Towers.** Build tall towers (iron bars, walls or fences look great) and top each with a **Utility Pole Insulator**. Space them up to **64 blocks** apart with clear line of sight between the tops.
+3. **String the line.** With **High-Voltage Cable** in your off hand, link step-up → tower → tower → … → **Substation Transformer (138kV → 7.2kV)**.
+4. **Neighbourhood.** From the substation, switch to **Overhead Cable** and continue exactly as in Part 4: poles → step-down transformer (7.2kV → 120V) → panel.
+
+### Why bother?
+Line loss grows with the **square** of the current, and current falls as voltage rises.
+
+Example: 50 kW over 640 blocks of line.
+
+| Line | Current | Loss |
+|---|---|---|
+| Distribution, 7.2 kV | ≈ 7 A | ≈ 160 W |
+| Transmission, 138 kV | ≈ 0.36 A | under 0.1 W |
+
+Transmission lines also span twice as far, so you need half the towers.
+
+> Don't run Overhead Cable off a 138 kV line. The linking tool refuses, and if the voltage changes later the cable **flashes over** and is destroyed (see Part 6).
+
+---
+
+## Part 6 — When things go wrong (on purpose or not)
 
 MCLectric behaves like real wiring: mistakes can destroy equipment.
 
@@ -253,7 +303,14 @@ Each lamp draws 60 W, which is 0.5 A at 120 V. A **15A** breaker therefore handl
 The **main breaker** protects the whole panel the same way.
 
 ### Transformers overheat
-Each transformer has a **kVA rating** (default 25 kVA). Running more than that through it for a sustained time cooks it. Raise the rating in its window (10 / 25 / 50 / 100 kVA) before you add big loads.
+Each transformer has a **kVA rating** (default 25 kVA). Running more than that through it for a sustained time cooks it. Raise the rating in its window (10 / 25 / 50 / 100 / 250 / 500 / 1000 kVA) before you add big loads. Transmission and substation transformers start at 500 kVA.
+
+### Wrong cable for the voltage
+Every cable has a voltage rating:
+- **Overhead** and **Underground Cable:** 14.4 kV.
+- **High-Voltage Cable:** 230 kV.
+
+The linking tool won't let you run a cable that's too weak for its line. If the voltage rises later (say you re-tap a transformer to 138 kV), any distribution cable on that line **flashes over**: a bang and a shower of sparks, and the cable is destroyed with no refund. Re-run it with High-Voltage Cable.
 
 ### Re-tapping a transformer
 Right-click a transformer to change its primary and secondary voltages. For safety, taps can only be changed while it's **de-energized**: disconnect its feed with the tool's DISCONNECT mode, change the taps, then reconnect.
@@ -267,7 +324,7 @@ Wiring transformers in a circle (A → B → A) is a fault, and that section shu
 
 ---
 
-## Part 6 — Configuration
+## Part 7 — Configuration
 
 Edit `plugins/MCLectric/config.yml`, then run `/mcl reload`. Item materials and recipes need a full restart.
 
@@ -276,12 +333,14 @@ Edit `plugins/MCLectric/config.yml`, then run `/mcl reload`. Item materials and 
 | `electrical.overvoltage-tolerance` | `0.10` | Burn-out threshold above rated voltage |
 | `electrical.brownout-threshold` | `0.80` | Below this fraction of rated voltage, loads stay off |
 | `electrical.generator-voltages` | `[120, 230]` | Choices in the generator window |
-| `electrical.transformer-voltages` | `[120, 230, 7200, 14400]` | Transformer tap choices |
+| `electrical.transformer-voltages` | `[120, 230, 7200, 14400, 69000, 138000]` | Transformer tap choices |
 | `generators.solar.peak-watts` | `400` | Solar output at noon |
 | `generators.wind.rated-watts` | `2500` | Turbine output at rated wind speed |
 | `cables.overhead.max-span` / `blocks-per-item` | `32` / `8` | Overhead reach and cable cost |
 | `cables.underground.max-span` / `blocks-per-item` | `24` / `4` | Underground reach and cable cost |
-| `cables.*.ohms-per-block` | `0.005` / `0.004` | Line resistance (raise it to make losses matter more) |
+| `cables.high-voltage.max-span` / `blocks-per-item` | `64` / `8` | Transmission reach and cable cost |
+| `cables.*.ohms-per-block` | `0.005` / `0.004` / `0.001` | Line resistance (raise it to make losses matter more) |
+| `cables.*.max-voltage` | `14400` / `14400` / `230000` | Voltage rating; more flashes the line over |
 | `breakers.thermal-trip-constant` | `30` | Higher = slower thermal trips |
 | `breakers.instant-trip-multiple` | `5.0` | Overload multiple that trips instantly |
 | `transformers.default-kva` | `25` | Rating of newly placed transformers |
@@ -295,7 +354,7 @@ Edit `plugins/MCLectric/config.yml`, then run `/mcl reload`. Item materials and 
 
 ---
 
-## Part 7 — Troubleshooting
+## Part 8 — Troubleshooting
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
@@ -303,6 +362,9 @@ Edit `plugins/MCLectric/config.yml`, then run `/mcl reload`. Item materials and 
 | Lamps dark, status **Brownout** | Voltage too low: wrong taps, a 120V generator into a 230V step-up, 230V lamps on 120V, or not enough generation | Inspect each part along the chain and compare voltages; add generators |
 | Lamps dark at night | Solar only | Add wind turbines |
 | **"Overhead line is blocked at x, y, z"** | A block sits between the two ends | Clear the path, raise the poles, or use underground cable |
+| **"This line carries 138kV - … is only rated for 14.4kV"** | Distribution cable on a transmission line | Use High-Voltage Cable, or step down with a substation first |
+| **"High-voltage cable is for transmission lines"** | Trying to run HV cable into a house | Step down to 7.2 kV, then 120V, and use Overhead Cable for the service drop |
+| **"Power line destroyed: … flashed over"** | A line's voltage rose above its cable's rating | Re-run that span with High-Voltage Cable |
 | **"Underground cable must run through solid ground"** | Route is mostly air | Bury the endpoints deeper or use overhead cable |
 | **"Too far"** | Span limit exceeded | Add a pole in between |
 | **"Hold Overhead or Underground Cable in your off hand"** | No cable in off hand | Put cable in the off hand (`F` key) |

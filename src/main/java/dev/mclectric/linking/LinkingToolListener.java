@@ -8,6 +8,7 @@ import dev.mclectric.core.Link;
 import dev.mclectric.core.LinkRules;
 import dev.mclectric.core.Node;
 import dev.mclectric.core.NodeType;
+import dev.mclectric.core.Simulator;
 import dev.mclectric.items.McItem;
 import dev.mclectric.network.NetworkManager;
 import net.kyori.adventure.text.Component;
@@ -195,14 +196,31 @@ public final class LinkingToolListener implements Listener {
         McItem cableItem = cableInOffHand(p);
         if (cableItem == null) {
             if (p.getGameMode() != GameMode.CREATIVE) {
-                error(p, "Hold Overhead or Underground Cable in your off hand.");
+                error(p, "Hold Overhead, Underground or High-Voltage Cable in your off hand.");
                 return;
             }
             cableItem = McItem.CABLE_OVERHEAD;
         }
-        CableType type = cableItem == McItem.CABLE_UNDERGROUND ? CableType.UNDERGROUND : CableType.OVERHEAD;
+        CableType type = cableItem.cableType();
         ElectricalConfig.CableSpec spec = s.config.cable(type);
-        String typeName = type == CableType.OVERHEAD ? "overhead" : "underground";
+        String typeName = switch (type) {
+            case OVERHEAD -> "overhead";
+            case UNDERGROUND -> "underground";
+            case HIGH_VOLTAGE -> "high-voltage";
+        };
+
+        // 0. high-voltage cable is for transmission between generators, poles and transformers only
+        if (type == CableType.HIGH_VOLTAGE && (!isGridLevel(up) || !isGridLevel(clicked))) {
+            error(p, "High-voltage cable is for transmission lines - use Overhead Cable into a house.");
+            return;
+        }
+        // 0b. the cable must be rated for the voltage it will carry
+        double lineVolts = lineVoltage(up);
+        if (lineVolts > spec.maxVoltage() * (1 + s.config.overvoltageTolerance)) {
+            error(p, "This line carries " + Simulator.fmtV(lineVolts) + " - " + cableItem.displayName()
+                    + " is only rated for " + Simulator.fmtV(spec.maxVoltage()) + ". Use High-Voltage Cable.");
+            return;
+        }
 
         // 1. span
         double distance = up.key().distance(clicked.key());
@@ -280,7 +298,7 @@ public final class LinkingToolListener implements Listener {
         }
 
         CableType type = l.cable();
-        McItem item = type == CableType.UNDERGROUND ? McItem.CABLE_UNDERGROUND : McItem.CABLE_OVERHEAD;
+        McItem item = McItem.cableFor(type);
         int refund = Math.max(1, (int) Math.ceil(l.length() / s.config.cable(type).blocksPerItem()));
         if (p.getGameMode() != GameMode.CREATIVE) {
             Map<Integer, ItemStack> leftovers = p.getInventory().addItem(s.items.create(item, refund));
@@ -320,7 +338,7 @@ public final class LinkingToolListener implements Listener {
             if (along < 1.25 || distance - along < 1.25) continue;
 
             boolean isSolid = world.getBlockAt(x, y, z).getType().isSolid();
-            if (type == CableType.OVERHEAD) {
+            if (type.aerial()) {
                 if (isSolid) return "Overhead line is blocked at " + x + ", " + y + ", " + z;
             } else {
                 total++;
@@ -367,13 +385,22 @@ public final class LinkingToolListener implements Listener {
         return s.items.identify(stack).map(m -> m == McItem.LINKING_TOOL).orElse(false);
     }
 
-    /** CABLE_OVERHEAD / CABLE_UNDERGROUND in the off hand, or null. */
+    /** A cable item in the off hand, or null. */
     private McItem cableInOffHand(Player p) {
         Optional<McItem> m = s.items.identify(p.getInventory().getItemInOffHand());
-        if (m.isEmpty()) return null;
-        return switch (m.get()) {
-            case CABLE_OVERHEAD, CABLE_UNDERGROUND -> m.get();
-            default -> null;
+        return m.isPresent() && m.get().cableType() != null ? m.get() : null;
+    }
+
+    /**
+     * The highest voltage a new line from {@code up} would carry: what is live there now, or what it
+     * is set up to put out (generator output, transformer secondary tap) if it isn't live yet.
+     */
+    private double lineVoltage(Node up) {
+        var r = s.network.report(up);
+        return switch (up.type()) {
+            case GENERATOR -> Math.max(r.voltage, up.generator().outputVoltage());
+            case TRANSFORMER -> Math.max(r.secondaryVoltage, up.transformer().secondaryVoltage());
+            default -> r.voltage;
         };
     }
 

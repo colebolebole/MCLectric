@@ -19,7 +19,7 @@ public final class ElectricalConfig {
     /** Output voltages a generator may be set to. */
     public List<Double> generatorVoltages = new ArrayList<>(List.of(120.0, 230.0));
     /** Every voltage tap a transformer side may be set to. */
-    public List<Double> transformerVoltages = new ArrayList<>(List.of(120.0, 230.0, 7200.0, 14400.0));
+    public List<Double> transformerVoltages = new ArrayList<>(List.of(120.0, 230.0, 7200.0, 14400.0, 69000.0, 138000.0));
     /** Voltage variants for panels, switches and lights. */
     public List<Double> distributionVoltages = new ArrayList<>(List.of(120.0, 230.0));
 
@@ -42,8 +42,9 @@ public final class ElectricalConfig {
     public double lightWatts = 60.0;
 
     public ElectricalConfig() {
-        cables.put(CableType.OVERHEAD, new CableSpec(0.005, 32, 8));
-        cables.put(CableType.UNDERGROUND, new CableSpec(0.004, 24, 4));
+        cables.put(CableType.OVERHEAD, new CableSpec(0.005, 32, 8, 14400));
+        cables.put(CableType.UNDERGROUND, new CableSpec(0.004, 24, 4, 14400));
+        cables.put(CableType.HIGH_VOLTAGE, new CableSpec(0.001, 64, 8, 230000));
     }
 
     public CableSpec cable(CableType t) {
@@ -54,6 +55,7 @@ public final class ElectricalConfig {
      * @param ohmsPerBlock  conductor resistance per block of run (both conductors combined)
      * @param maxSpan       maximum distance in blocks for a single link
      * @param blocksPerItem how many blocks of run one cable item covers
+     * @param maxVoltage    highest voltage the cable's insulation is rated for; more flashes it over
      */
-    public record CableSpec(double ohmsPerBlock, double maxSpan, double blocksPerItem) { }
+    public record CableSpec(double ohmsPerBlock, double maxSpan, double blocksPerItem, double maxVoltage) { }
 }

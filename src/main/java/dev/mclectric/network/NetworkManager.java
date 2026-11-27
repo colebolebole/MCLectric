@@ -240,6 +240,8 @@ public final class NetworkManager implements Listener {
             case TRANSFORMER_STEP_UP -> Node.transformer(k, 230, 7200, cfg.transformerDefaultKva);
             case TRANSFORMER_STEP_DOWN_120 -> Node.transformer(k, 7200, 120, cfg.transformerDefaultKva);
             case TRANSFORMER_STEP_DOWN_230 -> Node.transformer(k, 7200, 230, cfg.transformerDefaultKva);
+            case TRANSFORMER_TRANSMISSION_UP -> Node.transformer(k, 230, 138000, cfg.transformerDefaultKva * 20);
+            case TRANSFORMER_SUBSTATION -> Node.transformer(k, 138000, 7200, cfg.transformerDefaultKva * 20);
             case PANEL_120, PANEL_230 -> Node.panel(k, item.volts(), cfg.panelSlots);
             case SWITCH_120, SWITCH_230 -> Node.lightSwitch(k, item.volts());
             case LAMP_120, LAMP_230 -> Node.light(k, item.volts(), cfg.lightWatts);
@@ -408,6 +410,16 @@ public final class NetworkManager implements Listener {
         for (SimEvent ev : result.events()) {
             Node n = ws.graph.node(ev.node());
             Location loc = n == null ? null : center(n.key());
+            if (ev.type() == SimEvent.Type.LINE_FAULT && ev.link() != null) {
+                // The cable's insulation failed: it is destroyed (no refund). Re-solve without it.
+                Link cut = ws.graph.removeLink(ev.link());
+                if (cut != null) {
+                    changed(ws);
+                    Node far = ws.graph.node(cut.to());
+                    Location farLoc = far == null ? null : center(far.key());
+                    if (farLoc != null && s.effects != null) s.effects.spark(farLoc);
+                }
+            }
             if (loc != null && s.effects != null) s.effects.play(ev, n, loc);
         }
         for (SolveListener l : listeners) {

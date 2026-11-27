@@ -22,6 +22,8 @@ public enum McItem {
     TRANSFORMER_STEP_UP("transformer_step_up", "Step-Up Transformer (230V → 7.2kV)", Material.IRON_BLOCK, NodeType.TRANSFORMER, 230, 0),
     TRANSFORMER_STEP_DOWN_120("transformer_step_down_120", "Step-Down Transformer (7.2kV → 120V)", Material.IRON_BLOCK, NodeType.TRANSFORMER, 7200, 0),
     TRANSFORMER_STEP_DOWN_230("transformer_step_down_230", "Step-Down Transformer (7.2kV → 230V)", Material.IRON_BLOCK, NodeType.TRANSFORMER, 7200, 0),
+    TRANSFORMER_TRANSMISSION_UP("transformer_transmission_up", "Transmission Step-Up (230V → 138kV)", Material.IRON_BLOCK, NodeType.TRANSFORMER, 230, 0),
+    TRANSFORMER_SUBSTATION("transformer_substation", "Substation Transformer (138kV → 7.2kV)", Material.IRON_BLOCK, NodeType.TRANSFORMER, 138000, 0),
     // ---- distribution ----
     PANEL_120("panel_120", "Electrical Panel (120V)", Material.PALE_OAK_SIGN, NodeType.PANEL, 120, 0),
     PANEL_230("panel_230", "Electrical Panel (230V)", Material.PALE_OAK_SIGN, NodeType.PANEL, 230, 0),
@@ -40,6 +42,7 @@ public enum McItem {
     // ---- wiring ----
     CABLE_OVERHEAD("cable_overhead", "Overhead Cable", Material.STRING, null, 0, 0),
     CABLE_UNDERGROUND("cable_underground", "Underground Cable", Material.COPPER_INGOT, null, 0, 0),
+    CABLE_HIGH_VOLTAGE("cable_high_voltage", "High-Voltage Cable", Material.IRON_NUGGET, null, 0, 0),
     LINKING_TOOL("linking_tool", "Lineman's Linking Tool", Material.BLAZE_ROD, null, 0, 0),
     // ---- junk ----
     BURNT_COMPONENT("burnt_component", "Burnt Component", Material.CHARCOAL, null, 0, 0);
@@ -97,12 +100,33 @@ public enum McItem {
             case POLE -> UTILITY_POLE;
             case TRANSFORMER -> {
                 var t = node.transformer();
+                if (t.secondaryVoltage() >= 69000) yield TRANSFORMER_TRANSMISSION_UP;
+                if (t.primaryVoltage() >= 69000) yield TRANSFORMER_SUBSTATION;
                 if (t.isStepUp()) yield TRANSFORMER_STEP_UP;
                 yield t.secondaryVoltage() <= 120 ? TRANSFORMER_STEP_DOWN_120 : TRANSFORMER_STEP_DOWN_230;
             }
             case PANEL -> node.ratedVoltage() <= 120 ? PANEL_120 : PANEL_230;
             case SWITCH -> node.ratedVoltage() <= 120 ? SWITCH_120 : SWITCH_230;
             case LIGHT -> node.ratedVoltage() <= 120 ? LAMP_120 : LAMP_230;
+        };
+    }
+
+    /** The cable item for a cable type. */
+    public static McItem cableFor(dev.mclectric.core.CableType type) {
+        return switch (type) {
+            case OVERHEAD -> CABLE_OVERHEAD;
+            case UNDERGROUND -> CABLE_UNDERGROUND;
+            case HIGH_VOLTAGE -> CABLE_HIGH_VOLTAGE;
+        };
+    }
+
+    /** The cable type a cable item lays, or null for non-cable items. */
+    public dev.mclectric.core.CableType cableType() {
+        return switch (this) {
+            case CABLE_OVERHEAD -> dev.mclectric.core.CableType.OVERHEAD;
+            case CABLE_UNDERGROUND -> dev.mclectric.core.CableType.UNDERGROUND;
+            case CABLE_HIGH_VOLTAGE -> dev.mclectric.core.CableType.HIGH_VOLTAGE;
+            default -> null;
         };
     }
 

@@ -36,13 +36,14 @@ public final class ConfigLoader {
         cfg.lightWatts = c.getDouble("loads.lamp-watts", cfg.lightWatts);
 
         for (CableType t : CableType.values()) {
-            ConfigurationSection sec = c.getConfigurationSection("cables." + t.name().toLowerCase(Locale.ROOT));
+            ConfigurationSection sec = c.getConfigurationSection("cables." + t.name().toLowerCase(Locale.ROOT).replace('_', '-'));
             if (sec == null) continue;
             ElectricalConfig.CableSpec d = cfg.cable(t);
             cfg.cables.put(t, new ElectricalConfig.CableSpec(
                     sec.getDouble("ohms-per-block", d.ohmsPerBlock()),
                     sec.getDouble("max-span", d.maxSpan()),
-                    Math.max(1, sec.getDouble("blocks-per-item", d.blocksPerItem()))));
+                    Math.max(1, sec.getDouble("blocks-per-item", d.blocksPerItem())),
+                    sec.getDouble("max-voltage", d.maxVoltage())));
         }
 
         gens.register(new SolarGenerator(

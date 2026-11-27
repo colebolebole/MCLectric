@@ -651,6 +651,11 @@ public final class Simulator {
                 r.lossWatts = loss;
                 linkReports.put(l.id(), r);
                 losses += loss;
+                ElectricalConfig.CableSpec spec = cfg.cable(l.cable());
+                if (spec != null && over(v, spec.maxVoltage())) {
+                    events.add(new SimEvent(SimEvent.Type.LINE_FAULT, l.from(), SimEvent.NONE, v,
+                            fmtV(v) + " flashed over a line rated " + fmtV(spec.maxVoltage()), l.id()));
+                }
             }
             return losses;
         }
@@ -779,6 +784,7 @@ public final class Simulator {
     }
 
     public static String fmtV(double v) {
+        if (v >= 100_000) return String.format("%.0fkV", v / 1000.0);
         if (v >= 1000) return String.format("%.1fkV", v / 1000.0);
         return String.format("%.0fV", v);
     }

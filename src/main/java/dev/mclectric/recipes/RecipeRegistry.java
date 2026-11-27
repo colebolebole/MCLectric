@@ -71,6 +71,8 @@ public final class RecipeRegistry {
         d.add(new Def(McItem.TRANSFORMER_STEP_UP, 1, new String[]{"CCC", "IXI", "III"}, Map.of()));
         d.add(new Def(McItem.TRANSFORMER_STEP_DOWN_120, 1, new String[]{"III", "IXI", "CCC"}, Map.of()));
         d.add(new Def(McItem.TRANSFORMER_STEP_DOWN_230, 1, new String[]{"III", "IXI", "CQC"}, Map.of()));
+        d.add(new Def(McItem.TRANSFORMER_TRANSMISSION_UP, 1, new String[]{"CCC", "XDX", "III"}, Map.of()));
+        d.add(new Def(McItem.TRANSFORMER_SUBSTATION, 1, new String[]{"III", "XDX", "CCC"}, Map.of()));
         d.add(new Def(McItem.PANEL_120, 1, new String[]{"III", "IRI", "ICI"}, Map.of()));
         d.add(new Def(McItem.PANEL_230, 1, new String[]{"III", "IRI", "IQI"}, Map.of()));
         d.add(new Def(McItem.SWITCH_120, 1, new String[]{"L", "C"}, Map.of('L', Material.LEVER)));
@@ -87,6 +89,8 @@ public final class RecipeRegistry {
         // Overhead: string ring around one copper ingot, yields 8.
         d.add(new Def(McItem.CABLE_OVERHEAD, 8, new String[]{"MMM", "MCM", "MMM"}, Map.of()));
         d.add(new Def(McItem.CABLE_UNDERGROUND, 4, new String[]{"WCW"}, Map.of()));
+        // High-voltage: steel-reinforced (iron) conductor around copper, yields 8.
+        d.add(new Def(McItem.CABLE_HIGH_VOLTAGE, 8, new String[]{"III", "CCC", "III"}, Map.of()));
         d.add(new Def(McItem.LINKING_TOOL, 1, new String[]{" IC", " SI", "S  "}, Map.of()));
         return d;
     }

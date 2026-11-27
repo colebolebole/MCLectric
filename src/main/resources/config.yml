@@ -8,8 +8,9 @@ electrical:
   brownout-threshold: 0.80
   # Output voltages selectable on generators.
   generator-voltages: [120, 230]
-  # Taps selectable on either side of a transformer (distribution + transmission).
-  transformer-voltages: [120, 230, 7200, 14400]
+  # Taps selectable on either side of a transformer: home (120/230), distribution (7.2k/14.4k)
+  # and transmission (69k/138k).
+  transformer-voltages: [120, 230, 7200, 14400, 69000, 138000]
   # Voltage variants of panels, switches and lamps.
   distribution-voltages: [120, 230]
 
@@ -26,17 +27,27 @@ generators:
     cut-out-speed: 25
 
 cables:
+  # Neighbourhood distribution line.
   overhead:
     # Resistance per block of run. Losses = I^2 * R, so step up voltage for long lines!
     ohms-per-block: 0.005
     max-span: 32
     blocks-per-item: 8
+    # More than this (+ tolerance) on the line flashes it over and destroys the cable.
+    max-voltage: 14400
   underground:
     ohms-per-block: 0.004
     max-span: 24
     blocks-per-item: 4
+    max-voltage: 14400
     # fraction of sampled points along an underground run that must be solid blocks
     min-solid-fraction: 0.8
+  # Long-range transmission line (three-phase, on towers).
+  high-voltage:
+    ohms-per-block: 0.001
+    max-span: 64
+    blocks-per-item: 8
+    max-voltage: 230000
 
 breakers:
   # Current at/above this multiple of the rating trips instantly.

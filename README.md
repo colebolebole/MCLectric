@@ -26,17 +26,21 @@ The jar is written to `build/libs/MCLectric-<version>.jar`. Drop it into the ser
 | Circuit Breakers 15–50 A, Main 100/200 A | — | Installed in the panel GUI. Trip on overcurrent: thermal (time-delayed) or instant at 5×. |
 | Light Switch (120 V / 230 V) | lever | Optional between a circuit and its lamps. |
 | Redstone Lamp (120 V / 230 V) | redstone lamp | 60 W load. Controlled only by the grid, not by vanilla redstone. |
-| Overhead / Underground Cable | — | Held in the off hand while linking; used up by distance. |
+| Transmission Step-Up (230 V → 138 kV) / Substation Transformer (138 kV → 7.2 kV) | iron block | 500 kVA units for long-range power: step a power plant up to 138 kV, then step back down to neighbourhood distribution voltage at a substation. |
+| Overhead Cable | — | Neighbourhood distribution line: rated 14.4 kV, spans up to 32 blocks, single black wire. |
+| Underground Cable | — | Buried distribution line: rated 14.4 kV, spans up to 24 blocks, lightning-proof. |
+| High-Voltage Cable | — | Long-range transmission line: rated 230 kV, spans up to 64 blocks, ~5× less resistance; drawn as three silver conductors. |
 | Lineman's Linking Tool | blaze rod | Makes, cuts and inspects connections. |
 
 ## Wiring with the Linking Tool
 
-1. Hold **Overhead Cable** or **Underground Cable** in your off hand.
+1. Hold **Overhead**, **Underground** or **High-Voltage Cable** in your off hand.
 2. Right-click the **upstream** component, then the **downstream** one. For a panel, choose the circuit (breaker slot) in the window that opens.
 3. **Sneak + left-click** cycles the tool's mode: CONNECT → DISCONNECT → INSPECT. Disconnecting refunds the cable.
 
 Rules:
 - **Allowed connections:** generator → pole/transformer; pole → pole/transformer/panel; transformer → pole/transformer/panel; panel circuit → switch/lamp; switch → lamp.
+- **Cable ratings:** every cable is rated for a maximum voltage. The linking tool refuses a cable that's too weak for the line, and if the voltage later rises past the rating (for example, after a transformer is re-tapped) the line flashes over and is destroyed. High-voltage cable is only for links between generators, poles and transformers.
 - **Single feed:** transformers, panels, switches and lamps each accept exactly one feed.
 - **Overhead lines** (grid-level) need a clear line of sight. Max span is 32 blocks; 1 cable item covers 8 blocks.
 - **Underground lines** (grid-level) must run through at least 80 % solid ground. Max span is 24 blocks; 1 cable item covers 4 blocks. Lightning can't touch them.

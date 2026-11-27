@@ -26,7 +26,7 @@ final class TransformerGui {
     static final int KVA_SLOT = 13;
     static final int PRIMARY_SLOT = 11;
     static final int SECONDARY_SLOT = 15;
-    private static final double[] KVA_RATINGS = {10, 25, 50, 100};
+    private static final double[] KVA_RATINGS = {10, 25, 50, 100, 250, 500, 1000};
 
     private final Services s;
 

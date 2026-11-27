@@ -379,6 +379,64 @@ class SimulatorTest {
     }
 
     @Test
+    void transmissionChainPowersANeighbourhood() {
+        // plant: gen -> 230V/138kV step-up -> HV line -> tower -> HV line -> substation 138kV/7.2kV
+        // neighbourhood: overhead distribution -> pole transformer 7.2kV/120V -> panel -> lamp
+        Node gen = gen(230, 100_000);
+        Node plant = add(Node.transformer(key(5), 230, 138_000, 500));
+        Node tower1 = add(Node.pole(key(60)));
+        Node tower2 = add(Node.pole(key(60)));
+        Node sub = add(Node.transformer(key(5), 138_000, 7200, 500));
+        Node pole = add(Node.pole(key(30)));
+        Node step = transformer(7200, 120);
+        Node panel = panel(120, 100, 15);
+        Node l = lamp(120, 60);
+        link(gen, plant);
+        Link hv1 = link(plant, tower1, -1, CableType.HIGH_VOLTAGE);
+        link(tower1, tower2, -1, CableType.HIGH_VOLTAGE);
+        link(tower2, sub, -1, CableType.HIGH_VOLTAGE);
+        link(sub, pole);
+        link(pole, step);
+        link(step, panel);
+        link(panel, l, 0, CableType.UNDERGROUND);
+
+        SimulationResult r = solve();
+        assertEquals(NodeStatus.POWERED, r.node(l.id()).status);
+        assertEquals(120, r.node(l.id()).voltage, 1.0);
+        assertEquals(138_000, r.link(hv1.id()).voltage, 1.0);
+        assertTrue(r.events().stream().noneMatch(e -> e.type() == SimEvent.Type.LINE_FAULT));
+    }
+
+    @Test
+    void transmissionVoltageOnDistributionCableFlashesOver() {
+        Node gen = gen(230, 100_000);
+        Node plant = add(Node.transformer(key(5), 230, 138_000, 500));
+        Node pole = add(Node.pole(key(20)));
+        Link bad = link(plant, pole, -1, CableType.OVERHEAD); // rated 14.4kV, carries 138kV
+        link(gen, plant);
+
+        SimulationResult r = solve();
+        SimEvent fault = r.events().stream().filter(e -> e.type() == SimEvent.Type.LINE_FAULT)
+                .findFirst().orElseThrow();
+        assertEquals(bad.id(), fault.link());
+        assertEquals(138_000, fault.value(), 1.0);
+    }
+
+    @Test
+    void distributionVoltageIsFineOnEveryCable() {
+        Node gen = gen(230, 10_000);
+        Node t = transformer(230, 14_400);
+        Node p1 = add(Node.pole(key(10)));
+        Node p2 = add(Node.pole(key(10)));
+        Node p3 = add(Node.pole(key(10)));
+        link(gen, t);
+        link(t, p1, -1, CableType.OVERHEAD);
+        link(p1, p2, -1, CableType.UNDERGROUND);
+        link(p2, p3, -1, CableType.HIGH_VOLTAGE);
+        assertTrue(solve().events().stream().noneMatch(e -> e.type() == SimEvent.Type.LINE_FAULT));
+    }
+
+    @Test
     void linkRulesEnforceHierarchy() {
         Node gen = gen(230, 1000);
         Node panel = panel(120, 100, 15);

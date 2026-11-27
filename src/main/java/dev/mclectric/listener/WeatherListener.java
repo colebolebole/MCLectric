@@ -63,7 +63,7 @@ public final class WeatherListener implements Listener {
 
             if (rnd.nextDouble() < cutChance) {
                 List<Link> overhead = new ArrayList<>();
-                for (Link l : graph.linksOf(id)) if (l.cable() == CableType.OVERHEAD) overhead.add(l);
+                for (Link l : graph.linksOf(id)) if (l.cable().aerial()) overhead.add(l);
                 if (overhead.isEmpty()) continue;
                 Link cut = overhead.get(rnd.nextInt(overhead.size()));
                 if (s.network.removeLink(world.getName(), cut.id()) == null) continue;
