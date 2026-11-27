@@ -1,0 +1,319 @@
+# MCLectric Tutorial
+
+This guide goes from an empty server to a lit house: you install the plugin, gather the parts, build a small grid step by step, then learn what happens when things go wrong.
+
+---
+
+## Part 1 — Server setup
+
+### What you need
+- A **Paper 26.3** server. Paper forks such as Purpur also work.
+- **Java 25** to run the server.
+
+### Install
+1. Download `MCLectric-0.1.0.jar` from the [v0.1.0 release](https://github.com/colebolebole/MCLectric/releases/tag/v0.1.0). The repo is private, so you need access. With the GitHub CLI:
+   ```powershell
+   gh release download v0.1.0 -R colebolebole/MCLectric
+   ```
+2. Copy the jar into your server's `plugins/` folder.
+3. Start (or restart) the server. The console should show:
+   ```
+   [MCLectric] MCLectric enabled - grid simulation running.
+   ```
+4. The plugin creates `plugins/MCLectric/config.yml`; Part 6 covers it. Grids are saved in `plugins/MCLectric/networks/<world>.json`.
+
+### Permissions
+| Permission | Default | Allows |
+|---|---|---|
+| `mclectric.use` | everyone | Placing, wiring and operating components |
+| `mclectric.admin` | operators | `/mcl give`, `/mcl reload`, `/mcl debug` |
+
+### Building from source (optional)
+Install JDK 25 and point `JAVA_HOME` at it, then:
+```powershell
+git clone https://github.com/colebolebole/MCLectric.git
+cd MCLectric
+.\gradlew.bat build
+```
+The jar appears in `build\libs\`.
+
+---
+
+## Part 2 — Getting the parts
+
+### Admins: give yourself everything
+```
+/mcl items                                  list every item id
+/mcl give @s linking_tool
+/mcl give @s solar_panel 4
+/mcl give @s wind_turbine
+/mcl give @s utility_pole 8
+/mcl give @s transformer_step_up
+/mcl give @s transformer_step_down_120
+/mcl give @s panel_120
+/mcl give @s main_breaker_100
+/mcl give @s breaker_15 2
+/mcl give @s switch_120
+/mcl give @s lamp_120 6
+/mcl give @s cable_overhead 64
+/mcl give @s cable_underground 32
+```
+
+### Survival: crafting recipes
+Every recipe is shaped. Letters: **I** iron ingot, **C** copper ingot, **G** glass, **Q** quartz, **R** redstone, **X** redstone block, **S** stick, **M** string, **W** black wool, **B** stone button, **P** polished blackstone button, **O** gold ingot, **E** emerald, **D** diamond.
+
+| Item | Recipe (top → bottom) | Makes |
+|---|---|---|
+| Solar Panel | `GGG` / `QRQ` / `III` | 1 |
+| Wind Turbine | ` I ` / `I⚡I` / ` X ` (⚡ = lightning rod) | 1 |
+| Utility Pole Insulator | `QCQ` / ` S ` / ` S ` | 4 |
+| Step-Up Transformer (230V → 7.2kV) | `CCC` / `IXI` / `III` | 1 |
+| Step-Down Transformer (7.2kV → 120V) | `III` / `IXI` / `CCC` | 1 |
+| Step-Down Transformer (7.2kV → 230V) | `III` / `IXI` / `CQC` | 1 |
+| Electrical Panel (120V) | `III` / `IRI` / `ICI` | 1 |
+| Electrical Panel (230V) | `III` / `IRI` / `IQI` | 1 |
+| Light Switch (120V) | lever above **C** | 1 |
+| Light Switch (230V) | lever above **Q** | 1 |
+| Redstone Lamp (120V) | **C** above redstone lamp | 1 |
+| Redstone Lamp (230V) | **Q** above redstone lamp | 1 |
+| 15A / 20A / 30A / 40A / 50A Breaker | `TBT` / ` R `, where T = C / I / O / E / D | 1 |
+| 100A Main Breaker | `OPO` / `RRR` | 1 |
+| 200A Main Breaker | `DPD` / `RRR` | 1 |
+| Overhead Cable | `MMM` / `MCM` / `MMM` | 8 |
+| Underground Cable | `WCW` | 4 |
+| Lineman's Linking Tool | ` IC` / ` SI` / `S  ` | 1 |
+
+> MCLectric items can't be used as ingredients in vanilla recipes, so a panel can't be crafted back into iron.
+
+---
+
+## Part 3 — The big picture
+
+Power always flows **downstream** through this chain:
+
+```
+ GENERATION            TRANSMISSION                 DISTRIBUTION                 IN THE HOUSE
+┌──────────┐   ┌────────────┐   ┌──────┐   ┌─────────────┐   ┌───────┐   ┌─────────┐   ┌────────┐   ┌──────┐
+│ Solar /  │──►│  Step-Up   │──►│ Poles│──►│  Step-Down  │──►│ Panel │──►│ Breaker │──►│ Switch │──►│ Lamp │
+│ Wind     │   │ 230V→7.2kV │   │      │   │ 7.2kV→120V  │   │       │   │(circuit)│   │(opt.)  │   │      │
+└──────────┘   └────────────┘   └──────┘   └─────────────┘   └───────┘   └─────────┘   └────────┘   └──────┘
+    230V            7.2kV         7.2kV          120V           120V         120V          120V        120V
+```
+
+Why step up at all? Every cable wastes power as heat. Higher voltage carries the same power with less current, and the loss falls with the square of the current. A long line at 7.2 kV loses about 1000× less than the same line at 230 V.
+
+**Allowed connections** (upstream → downstream):
+
+| From | Can feed |
+|---|---|
+| Generator | Pole, Transformer |
+| Pole | Pole, Transformer, Panel |
+| Transformer | Pole, Transformer, Panel |
+| Panel (one circuit) | Switch, Lamp |
+| Switch | Lamp |
+
+- Transformers, panels, switches and lamps each accept **one** feed only.
+- A panel **must** be fed through a transformer. A panel wired straight to a generator won't turn on.
+
+---
+
+## Part 4 — Build your first grid
+
+The example uses one solar panel, a short power line and a single-room house with one switch and three lamps.
+
+### Step 1 — Place the generator
+1. Place a **Solar Panel** in an open spot. It needs clear sky directly above.
+2. Right-click it to open its window. Check that the output voltage is **230V** (the default; the selected button glows). This window also shows live output. A solar panel peaks at 400 W at noon and produces nothing at night.
+
+> **Tip:** Wind Turbines (lightning-rod blocks) give up to 2.5 kW, work at night, and are much stronger high up with open space around them. Mix both kinds for steady power. Every generator on the same line must use the **same** voltage (see Part 5).
+
+### Step 2 — Place the step-up transformer
+Place a **Step-Up Transformer (230V → 7.2kV)** within a few blocks of the solar panel. It comes pre-set, so no configuration is needed.
+
+### Step 3 — Put up poles
+Build poles from fences (or any column you like) and place a **Utility Pole Insulator** (end rod) on top of each one. Space them up to **32 blocks** apart, keeping a clear line of sight between the tops. Overhead cable can't pass through blocks.
+
+### Step 4 — Place the step-down transformer and the panel
+1. Near the house, place a **Step-Down Transformer (7.2kV → 120V)**.
+2. Inside the house, place an **Electrical Panel (120V)**. It's an iron trapdoor, so put it on a wall for that breaker-box look.
+
+### Step 5 — Install breakers
+1. Right-click the panel to open its window.
+2. Pick up a **100A Main Breaker** on your cursor and click the **main breaker slot** (top-middle).
+3. Pick up a **15A Breaker** and click the **Circuit 1** slot.
+
+Controls in the panel window:
+- **Left-click** a breaker to switch it ON/OFF, or to reset it after a trip.
+- **Right-click** a breaker to take it out.
+- Hover over a breaker to see its live load, e.g. `Load: 1.5A / 15A (10%)`.
+
+### Step 6 — Place the switch and lamps
+Place a **Light Switch (120V)** (lever) by the door and three **Redstone Lamps (120V)** on the ceiling.
+
+### Step 7 — Wire it up with the Linking Tool
+Hold the **Lineman's Linking Tool** in your main hand and **cable in your off hand**. Swap the off-hand item with the `F` key.
+
+How the tool works:
+- **Right-click the upstream part first, then the downstream part.** Right-clicking the selected part again cancels the selection.
+- The action bar confirms every step: `Connected pole -> transformer (12.0 blocks, 2 cable)`.
+- Cable is used up by distance. Overhead cable covers 8 blocks per item (max span 32); underground covers 4 blocks per item (max span 24).
+
+Make these connections in order:
+
+| # | Click first (upstream) | Then (downstream) | Off-hand cable |
+|---|---|---|---|
+| 1 | Solar Panel | Step-Up Transformer | Overhead |
+| 2 | Step-Up Transformer | Pole 1 | Overhead |
+| 3 | Pole 1 | Pole 2 (repeat along the line) | Overhead |
+| 4 | Last pole | Step-Down Transformer | Overhead |
+| 5 | Step-Down Transformer | Panel | Overhead or Underground |
+| 6 | Panel → choose **Circuit 1** in the window | Switch | either |
+| 7 | Switch | Lamp 1 | either |
+| 8 | Switch | Lamp 2 | either |
+| 9 | Switch | Lamp 3 | either |
+
+For step 6, right-clicking a panel opens a **circuit picker**. Click the breaker slot this wire belongs to, then right-click the switch.
+
+Overhead cables appear as sagging black wires. Underground cables and house wiring are invisible, but while you hold the linking tool they show as orange particle trails.
+
+### Step 8 — Flip the switch
+Right-click the light switch, and the lamps turn on. 🎉
+
+Check any component with the tool's **INSPECT** mode (below) or by looking at it and typing `/mcl inspect`.
+
+### Linking tool modes
+**Sneak + left-click** cycles the mode:
+
+| Mode | What right-click does |
+|---|---|
+| **CONNECT** | Upstream part, then downstream part: builds a cable |
+| **DISCONNECT** | First part, then second part: removes the cable and refunds it |
+| **INSPECT** | Prints a live readout: voltage, amps, watts, status |
+
+---
+
+## Part 5 — When things go wrong (on purpose or not)
+
+MCLectric behaves like real wiring: mistakes can destroy equipment.
+
+### Overvoltage burns parts out
+Any part that receives more than **110 % of its rated voltage** burns out. You'll see sparks and smoke, hear a pop, and nearby players get a chat message. The part stops working and must be **broken and replaced**; it drops as a "Burnt …" junk item.
+
+Try it: replace the 120V step-down with a **Step-Down (7.2kV → 230V)** while the 120V panel is still connected. The 230V surge destroys:
+- the panel,
+- its breakers,
+- every 120V switch and lamp behind breakers that were **ON**.
+
+An **OFF** breaker protects its circuit.
+
+Other ways to fry things:
+- A 120V lamp on a 230V circuit.
+- Two generators on one line set to different voltages. The 120V one gets back-fed with 230V and burns out.
+- A transformer whose primary tap is lower than the voltage reaching it.
+
+### Undervoltage causes brownouts (no damage)
+If a part gets **less than 80 %** of its rated voltage, it simply stays dark:
+- A 230V lamp on a 120V circuit.
+- A generator set to 120V feeding a 230V step-up (the line ends up at half voltage).
+- **Not enough power:** more lamps than your generators can supply, or night-time solar. The whole grid's voltage sags until the lamps go dark. Add generation and they come back on their own.
+
+### Overcurrent trips breakers
+Each lamp draws 60 W, which is 0.5 A at 120 V. A **15A** breaker therefore handles 30 lamps.
+- **Slightly over** the rating: the breaker heats up and trips after a while (about 10 seconds at 2× the rating, about 1 minute at 1.25×).
+- **5× the rating or more:** it trips instantly.
+- To fix it, remove some load (or install a bigger breaker), then **left-click the tripped breaker** in the panel window to reset it.
+
+The **main breaker** protects the whole panel the same way.
+
+### Transformers overheat
+Each transformer has a **kVA rating** (default 25 kVA). Running more than that through it for a sustained time cooks it. Raise the rating in its window (10 / 25 / 50 / 100 kVA) before you add big loads.
+
+### Re-tapping a transformer
+Right-click a transformer to change its primary and secondary voltages. For safety, taps can only be changed while it's **de-energized**: disconnect its feed with the tool's DISCONNECT mode, change the taps, then reconnect.
+
+### Weather
+- **Lightning** striking within 3 blocks of a pole or transformer may burn it out, or cut one of its overhead cables.
+- **Underground cables are immune**, so bury critical runs. Grid-level underground runs must pass through at least 80 % solid ground.
+
+### Loops
+Wiring transformers in a circle (A → B → A) is a fault, and that section shuts down. Remove one connection to clear it.
+
+---
+
+## Part 6 — Configuration
+
+Edit `plugins/MCLectric/config.yml`, then run `/mcl reload`. Item materials and recipes need a full restart.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `electrical.overvoltage-tolerance` | `0.10` | Burn-out threshold above rated voltage |
+| `electrical.brownout-threshold` | `0.80` | Below this fraction of rated voltage, loads stay off |
+| `electrical.generator-voltages` | `[120, 230]` | Choices in the generator window |
+| `electrical.transformer-voltages` | `[120, 230, 7200, 14400]` | Transformer tap choices |
+| `generators.solar.peak-watts` | `400` | Solar output at noon |
+| `generators.wind.rated-watts` | `2500` | Turbine output at rated wind speed |
+| `cables.overhead.max-span` / `blocks-per-item` | `32` / `8` | Overhead reach and cable cost |
+| `cables.underground.max-span` / `blocks-per-item` | `24` / `4` | Underground reach and cable cost |
+| `cables.*.ohms-per-block` | `0.005` / `0.004` | Line resistance (raise it to make losses matter more) |
+| `breakers.thermal-trip-constant` | `30` | Higher = slower thermal trips |
+| `breakers.instant-trip-multiple` | `5.0` | Overload multiple that trips instantly |
+| `transformers.default-kva` | `25` | Rating of newly placed transformers |
+| `transformers.require-deenergized-to-retap` | `true` | Taps can only change while unpowered |
+| `panels.circuit-slots` | `12` | Breaker slots per panel (max 36 shown) |
+| `loads.lamp-watts` | `60` | Power drawn by each lamp |
+| `weather.lightning-pole-burn-chance` | `0.35` | Chance lightning burns a nearby pole |
+| `weather.lightning-cut-chance` | `0.5` | Chance lightning cuts a nearby overhead cable |
+| `recipes.enabled` | `true` | Turn survival recipes off for shop/economy servers |
+| `items.<id>.material` | — | Swap the block or item used for a component |
+
+---
+
+## Part 7 — Troubleshooting
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| Lamps stay dark, panel says **"Needs a service transformer"** | Panel is fed straight from a generator line | Put a step-down transformer between the line and the panel |
+| Lamps dark, status **Brownout** | Voltage too low: wrong taps, a 120V generator into a 230V step-up, 230V lamps on 120V, or not enough generation | Inspect each part along the chain and compare voltages; add generators |
+| Lamps dark at night | Solar only | Add wind turbines |
+| **"Overhead line is blocked at x, y, z"** | A block sits between the two ends | Clear the path, raise the poles, or use underground cable |
+| **"Underground cable must run through solid ground"** | Route is mostly air | Bury the endpoints deeper or use overhead cable |
+| **"Too far"** | Span limit exceeded | Add a pole in between |
+| **"Hold Overhead or Underground Cable in your off hand"** | No cable in off hand | Put cable in the off hand (`F` key) |
+| **"That … is already fed from another source"** | Transformers, panels, switches and lamps take one feed | Disconnect the old feed first |
+| **"Select a circuit in the panel first" / "Install a breaker…"** | Linking from a panel without picking an installed circuit | Install a breaker, then pick that slot in the circuit picker |
+| Breaker keeps tripping | Too many lamps on the circuit | Split lamps across circuits or use a bigger breaker |
+| **"De-energize the transformer first"** | Re-tapping a live transformer | Disconnect its feed, change taps, reconnect |
+| Part shows **Burnt out** | Overvoltage, overheating or lightning | Break it (you get a "Burnt …" item) and place a new one |
+| Want to see the numbers | — | `/mcl inspect`, the tool's INSPECT mode, or `/mcl debug` (admin) for whole-world stats |
+
+---
+
+## Quick reference
+
+**Part ratings**
+
+| Part | Rating |
+|---|---|
+| Solar panel | 400 W peak |
+| Wind turbine | 2.5 kW rated |
+| Lamp | 60 W (0.5 A @ 120V, 0.26 A @ 230V) |
+| Transformer | 25 kVA default |
+| Main breaker | 100 A or 200 A |
+
+**Circuit capacity at 120V**
+
+| Breaker | Max power | Lamps |
+|---|---|---|
+| 15 A | 1.8 kW | 30 |
+| 20 A | 2.4 kW | 40 |
+| 30 A | 3.6 kW | 60 |
+
+**Commands**
+
+| Command | Who | Does |
+|---|---|---|
+| `/mcl items` | anyone | List item ids |
+| `/mcl inspect` | anyone | Readout of the component you're looking at |
+| `/mcl give <player> <item> [amount]` | admin | Give items |
+| `/mcl debug` | admin | World grid statistics and recent events |
+| `/mcl reload` | admin | Re-read `config.yml` |
