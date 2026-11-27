@@ -1,0 +1,396 @@
+package dev.mclectric.core;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class SimulatorTest {
+
+    private ElectricalConfig cfg;
+    private Simulator sim;
+    private GridGraph g;
+    private Map<UUID, Double> avail;
+    private int nextX;
+
+    @BeforeEach
+    void setUp() {
+        cfg = new ElectricalConfig();
+        sim = new Simulator(cfg);
+        g = new GridGraph("w");
+        avail = new HashMap<>();
+        nextX = 0;
+    }
+
+    // ---- helpers ------------------------------------------------------------------------
+
+    private BlockKey key(int spacing) {
+        BlockKey k = new BlockKey("w", nextX, 64, 0);
+        nextX += spacing;
+        return k;
+    }
+
+    private Node add(Node n) {
+        g.addNode(n);
+        return n;
+    }
+
+    private Node gen(double volts, double watts) {
+        Node n = add(Node.generator(key(5), "solar", volts));
+        avail.put(n.id(), watts);
+        return n;
+    }
+
+    private Node transformer(double pri, double sec) {
+        return add(Node.transformer(key(5), pri, sec, 25));
+    }
+
+    private Node panel(double volts, int mainAmps, int... breakers) {
+        Node p = add(Node.panel(key(5), volts, 12));
+        p.panel().setMain(new BreakerSlot(mainAmps));
+        for (int i = 0; i < breakers.length; i++) p.panel().setCircuit(i, new BreakerSlot(breakers[i]));
+        return p;
+    }
+
+    private Node lamp(double volts, double watts) {
+        return add(Node.light(key(1), volts, watts));
+    }
+
+    private Node sw(double volts, boolean on) {
+        Node s = add(Node.lightSwitch(key(1), volts));
+        s.setSwitchOn(on);
+        return s;
+    }
+
+    private Link link(Node a, Node b) {
+        return link(a, b, -1, CableType.OVERHEAD);
+    }
+
+    private Link link(Node a, Node b, int circuit, CableType cable) {
+        String err = LinkRules.validate(g, a, b, circuit);
+        assertNull(err, err);
+        Link l = Link.create(a, b, circuit, cable);
+        g.addLink(l);
+        return l;
+    }
+
+    private SimulationResult solve() {
+        return sim.solve(g, avail, 1.0);
+    }
+
+    /** gen(230) -> T1 230/7200 -> pole -> T2 7200/secondary -> panel(panelV) */
+    private Node standardFeed(double secondary, double panelV, int... breakers) {
+        Node gen = gen(230, 50_000);
+        Node t1 = transformer(230, 7200);
+        Node pole = add(Node.pole(key(5)));
+        Node t2 = transformer(7200, secondary);
+        Node panel = panel(panelV, 100, breakers);
+        link(gen, t1);
+        link(t1, pole);
+        link(pole, t2);
+        link(t2, panel);
+        return panel;
+    }
+
+    private long burnEvents(SimulationResult r) {
+        return r.events().stream().filter(e -> e.type() == SimEvent.Type.BURN).count();
+    }
+
+    // ---- tests --------------------------------------------------------------------------
+
+    @Test
+    void nominalChainPowersLamp() {
+        Node panel = standardFeed(120, 120, 15);
+        Node s = sw(120, true);
+        Node l = lamp(120, 60);
+        link(panel, s, 0, CableType.UNDERGROUND);
+        link(s, l);
+
+        SimulationResult r = solve();
+        NodeReport lr = r.node(l.id());
+        assertEquals(NodeStatus.POWERED, lr.status);
+        assertEquals(120, lr.voltage, 0.5);
+        assertEquals(0.5, lr.current, 0.01);
+        assertEquals(NodeStatus.POWERED, r.node(panel.id()).status);
+        assertEquals(0.5, r.node(panel.id()).circuit(0).amps, 0.01);
+        assertEquals(0, burnEvents(r));
+    }
+
+    @Test
+    void feeding230VIntoA120VPanelBurnsEverythingDownstream() {
+        Node panel = standardFeed(230, 120, 15);
+        Node s = sw(120, true);
+        Node l = lamp(120, 60);
+        link(panel, s, 0, CableType.UNDERGROUND);
+        link(s, l);
+
+        SimulationResult r = solve();
+        assertTrue(panel.burnt());
+        assertTrue(panel.panel().circuit(0).burnt());
+        assertTrue(panel.panel().main().burnt());
+        assertTrue(s.burnt());
+        assertTrue(l.burnt());
+        assertEquals(NodeStatus.BURNT, r.node(l.id()).status);
+        assertTrue(burnEvents(r) >= 5);
+    }
+
+    @Test
+    void breakerOffProtectsCircuitFromSurge() {
+        Node panel = standardFeed(230, 120, 15);
+        panel.panel().circuit(0).setState(BreakerState.OFF);
+        Node l = lamp(120, 60);
+        link(panel, l, 0, CableType.UNDERGROUND);
+
+        solve();
+        assertTrue(panel.burnt());
+        assertFalse(l.burnt(), "an open breaker isolates the lamp from the surge");
+    }
+
+    @Test
+    void lamp120OnA230CircuitBurnsButPanelSurvives() {
+        Node panel = standardFeed(230, 230, 15);
+        Node l = lamp(120, 60);
+        link(panel, l, 0, CableType.UNDERGROUND);
+
+        SimulationResult r = solve();
+        assertFalse(panel.burnt());
+        assertTrue(l.burnt());
+        assertEquals(NodeStatus.POWERED, r.node(panel.id()).status);
+    }
+
+    @Test
+    void lamp230OnA120CircuitBrownsOutWithoutDamage() {
+        Node panel = standardFeed(120, 120, 15);
+        Node l = lamp(230, 60);
+        link(panel, l, 0, CableType.UNDERGROUND);
+
+        SimulationResult r = solve();
+        assertFalse(l.burnt());
+        assertEquals(NodeStatus.BROWNOUT, r.node(l.id()).status);
+    }
+
+    @Test
+    void transformerPrimaryOvervoltageBurnsTransformer() {
+        Node gen = gen(230, 50_000);
+        Node t1 = transformer(120, 7200); // mistapped: expects 120V, gets 230V
+        Node pole = add(Node.pole(key(5)));
+        link(gen, t1);
+        link(t1, pole);
+
+        SimulationResult r = solve();
+        assertTrue(t1.burnt());
+        assertEquals(NodeStatus.UNPOWERED, r.node(pole.id()).status);
+    }
+
+    @Test
+    void wrongStepDownTapGivesLowVoltageBrownout() {
+        Node panel = standardFeed(120, 120, 15);
+        // re-tap the step-down to expect 14.4kV: output halves to 60V
+        Node t2 = g.nodes().stream().filter(n -> n.type() == NodeType.TRANSFORMER
+                && n.transformer().secondaryVoltage() == 120).findFirst().orElseThrow();
+        t2.transformer().setPrimaryVoltage(14400);
+        Node l = lamp(120, 60);
+        link(panel, l, 0, CableType.UNDERGROUND);
+
+        SimulationResult r = solve();
+        assertFalse(l.burnt());
+        assertEquals(60, r.node(l.id()).voltage, 0.5);
+        assertEquals(NodeStatus.BROWNOUT, r.node(l.id()).status);
+    }
+
+    @Test
+    void overloadedBreakerTripsThermally() {
+        Node panel = standardFeed(120, 120, 15);
+        for (int i = 0; i < 40; i++) link(panel, lamp(120, 60), 0, CableType.UNDERGROUND); // ~20A
+        BreakerSlot b = panel.panel().circuit(0);
+
+        SimulationResult first = solve();
+        assertEquals(BreakerState.ON, b.state(), "1.33x overload should not trip instantly");
+        assertEquals(20, first.node(panel.id()).circuit(0).amps, 0.5);
+
+        boolean tripped = false;
+        for (int i = 0; i < 120 && !tripped; i++) {
+            SimulationResult r = solve();
+            tripped = r.events().stream().anyMatch(e -> e.type() == SimEvent.Type.TRIP && e.circuit() == 0);
+        }
+        assertTrue(tripped);
+        assertEquals(BreakerState.TRIPPED, b.state());
+        assertEquals(NodeStatus.TRIPPED, solve().node(panel.id()).circuit(0).status);
+    }
+
+    @Test
+    void massiveOverloadTripsInstantly() {
+        Node panel = standardFeed(120, 120, 15);
+        link(panel, lamp(120, 10_000), 0, CableType.UNDERGROUND); // ~83A on 15A
+        SimulationResult r = sim.solve(g, avail, 0);
+        assertEquals(BreakerState.TRIPPED, panel.panel().circuit(0).state());
+        assertTrue(r.events().stream().anyMatch(e -> e.type() == SimEvent.Type.TRIP));
+    }
+
+    @Test
+    void mainBreakerTripsWhenCircuitsSumTooHigh() {
+        Node panel = standardFeed(120, 120, 50, 50, 50);
+        panel.panel().setMain(new BreakerSlot(100));
+        for (int c = 0; c < 3; c++) link(panel, lamp(120, 5400), c, CableType.UNDERGROUND); // 45A each
+        boolean tripped = false;
+        for (int i = 0; i < 200 && !tripped; i++) {
+            tripped = solve().events().stream().anyMatch(e -> e.circuit() == SimEvent.MAIN);
+        }
+        assertTrue(tripped);
+        assertEquals(BreakerState.TRIPPED, panel.panel().main().state());
+    }
+
+    @Test
+    void insufficientSupplyCausesBrownoutNotDamage() {
+        Node panel = standardFeed(120, 120, 15);
+        avail.replaceAll((id, w) -> 30.0); // 30W available, 60W lamp
+        Node l = lamp(120, 60);
+        link(panel, l, 0, CableType.UNDERGROUND);
+
+        SimulationResult r = solve();
+        assertFalse(l.burnt());
+        assertEquals(NodeStatus.BROWNOUT, r.node(l.id()).status);
+        assertTrue(r.node(l.id()).voltage < 120 * cfg.brownoutThreshold);
+    }
+
+    @Test
+    void transmissionVoltageReducesLineLoss() {
+        double lossHigh = longLineLoss(7200);
+        setUp();
+        double lossLow = longLineLoss(230);
+        assertTrue(lossLow > lossHigh * 100, "low=" + lossLow + " high=" + lossHigh);
+    }
+
+    private double longLineLoss(double lineVolts) {
+        Node gen = gen(230, 100_000);
+        Node t1 = transformer(230, lineVolts);
+        Node p1 = add(Node.pole(key(200)));
+        Node p2 = add(Node.pole(key(5)));
+        Node t2 = transformer(lineVolts, 120);
+        t2.transformer().setKvaRating(100);
+        Node panel = panel(120, 200, 50);
+        link(gen, t1);
+        link(t1, p1);
+        Link longLink = link(p1, p2);
+        link(p2, t2);
+        link(t2, panel);
+        link(panel, lamp(120, 4000), 0, CableType.UNDERGROUND);
+        SimulationResult r = solve();
+        assertEquals(NodeStatus.POWERED, r.node(panel.id()).status);
+        return r.link(longLink.id()).lossWatts;
+    }
+
+    @Test
+    void transformerLoopIsAFault() {
+        Node gen = gen(230, 10_000);
+        Node p1 = add(Node.pole(key(5)));
+        Node t1 = transformer(230, 7200);
+        Node p2 = add(Node.pole(key(5)));
+        Node t2 = transformer(7200, 230);
+        link(gen, p1);
+        link(p1, t1);
+        link(t1, p2);
+        link(p2, t2);
+        link(t2, p1);
+
+        SimulationResult r = solve();
+        assertEquals(NodeStatus.LOOP_FAULT, r.node(p1.id()).status);
+        assertEquals(NodeStatus.LOOP_FAULT, r.node(p2.id()).status);
+        assertEquals(0, burnEvents(r));
+    }
+
+    @Test
+    void panelNeedsAServiceTransformer() {
+        Node gen = gen(120, 10_000);
+        Node pole = add(Node.pole(key(5)));
+        Node panel = panel(120, 100, 15);
+        Node l = lamp(120, 60);
+        link(gen, pole);
+        link(pole, panel);
+        link(panel, l, 0, CableType.UNDERGROUND);
+
+        SimulationResult r = solve();
+        assertEquals(NodeStatus.NO_SERVICE_TRANSFORMER, r.node(panel.id()).status);
+        assertEquals(NodeStatus.UNPOWERED, r.node(l.id()).status);
+    }
+
+    @Test
+    void switchControlsLoadAndIsOptional() {
+        Node panel = standardFeed(120, 120, 15, 15);
+        Node s = sw(120, false);
+        Node switched = lamp(120, 60);
+        Node direct = lamp(120, 60);
+        link(panel, s, 0, CableType.UNDERGROUND);
+        link(s, switched);
+        link(panel, direct, 1, CableType.UNDERGROUND);
+
+        SimulationResult r = solve();
+        assertEquals(NodeStatus.OFF, r.node(switched.id()).status);
+        assertEquals(NodeStatus.POWERED, r.node(direct.id()).status);
+        assertEquals(0, r.node(panel.id()).circuit(0).amps, 1e-9);
+
+        s.setSwitchOn(true);
+        r = solve();
+        assertEquals(NodeStatus.POWERED, r.node(switched.id()).status);
+        assertEquals(0.5, r.node(panel.id()).circuit(0).amps, 0.01);
+    }
+
+    @Test
+    void backFeedingAHigherVoltageBurnsLowerGenerator() {
+        Node g230 = gen(230, 1000);
+        Node g120 = gen(120, 1000);
+        Node pole = add(Node.pole(key(5)));
+        link(g230, pole);
+        link(g120, pole);
+        solve();
+        assertTrue(g120.burnt());
+        assertFalse(g230.burnt());
+    }
+
+    @Test
+    void sustainedTransformerOverloadOverheats() {
+        Node panel = standardFeed(120, 120, 50, 50, 50, 50);
+        panel.panel().setMain(new BreakerSlot(400));
+        for (int c = 0; c < 4; c++) for (int i = 0; i < 2; i++) link(panel, lamp(120, 2500), c, CableType.UNDERGROUND);
+        // 20 kW on each circuit pair -> ~20kW total... push past 25 kVA with more lamps on extra circuits
+        for (int c = 4; c < 8; c++) {
+            panel.panel().setCircuit(c, new BreakerSlot(50));
+            link(panel, lamp(120, 2500), c, CableType.UNDERGROUND);
+        }
+        boolean overheated = false;
+        for (int i = 0; i < 600 && !overheated; i++) {
+            overheated = solve().events().stream().anyMatch(e -> e.type() == SimEvent.Type.OVERHEAT);
+        }
+        assertTrue(overheated);
+    }
+
+    @Test
+    void burntPoleOpensTheLine() {
+        Node panel = standardFeed(120, 120, 15);
+        Node l = lamp(120, 60);
+        link(panel, l, 0, CableType.UNDERGROUND);
+        Node pole = g.nodes().stream().filter(n -> n.type() == NodeType.POLE).findFirst().orElseThrow();
+        pole.setBurnt(true);
+        assertEquals(NodeStatus.UNPOWERED, solve().node(l.id()).status);
+    }
+
+    @Test
+    void linkRulesEnforceHierarchy() {
+        Node gen = gen(230, 1000);
+        Node panel = panel(120, 100, 15);
+        Node l = lamp(120, 60);
+        Node s = sw(120, true);
+        assertNotNull(LinkRules.validate(g, gen, panel, -1), "generator cannot feed a panel directly");
+        assertNotNull(LinkRules.validate(g, gen, l, -1));
+        assertNotNull(LinkRules.validate(g, l, s, -1), "light cannot feed a switch");
+        assertNotNull(LinkRules.validate(g, panel, l, 5), "slot without breaker");
+        assertNull(LinkRules.validate(g, panel, s, 0));
+        g.addLink(Link.create(panel, s, 0, CableType.UNDERGROUND));
+        Node panel2 = panel(120, 100, 15);
+        assertNotNull(LinkRules.validate(g, panel2, s, 0), "switch already fed");
+    }
+}

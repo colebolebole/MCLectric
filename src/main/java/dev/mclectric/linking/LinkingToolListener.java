@@ -1,0 +1,412 @@
+package dev.mclectric.linking;
+
+import dev.mclectric.Services;
+import dev.mclectric.core.BlockKey;
+import dev.mclectric.core.CableType;
+import dev.mclectric.core.ElectricalConfig;
+import dev.mclectric.core.Link;
+import dev.mclectric.core.LinkRules;
+import dev.mclectric.core.Node;
+import dev.mclectric.core.NodeType;
+import dev.mclectric.items.McItem;
+import dev.mclectric.network.NetworkManager;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Bukkit;
+import org.bukkit.Color;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.Particle;
+import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.block.BlockDamageEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerItemHeldEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
+
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * The Lineman's Linking Tool: connects and disconnects components with cables taken from the
+ * off hand, inspects components, and highlights the pending selection.
+ */
+public final class LinkingToolListener implements Listener {
+
+    private static final String PERMISSION = "mclectric.use";
+    private static final long PENDING_MS = 60_000L;
+    private static final double SAMPLE_STEP = 0.5;
+
+    private final Services s;
+    private final Map<UUID, Session> sessions = new HashMap<>();
+
+    private enum Mode { CONNECT, DISCONNECT, INSPECT }
+
+    /** Per-player tool state. */
+    private static final class Session {
+        Mode mode = Mode.CONNECT;
+        UUID pendingId;
+        String pendingWorld;
+        int pendingCircuit = -1;
+        long pendingAt;
+
+        boolean hasPending() { return pendingId != null; }
+
+        void setPending(Node node, int circuit) {
+            pendingId = node.id();
+            pendingWorld = node.key().world();
+            pendingCircuit = circuit;
+            pendingAt = System.currentTimeMillis();
+        }
+
+        void clearPending() {
+            pendingId = null;
+            pendingWorld = null;
+            pendingCircuit = -1;
+        }
+    }
+
+    public LinkingToolListener(Services services) {
+        this.s = services;
+        Bukkit.getScheduler().runTaskTimer(s.plugin, this::pulse, 10L, 10L);
+    }
+
+    // =====================================================================================
+    // events
+    // =====================================================================================
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onInteract(PlayerInteractEvent e) {
+        if (e.getHand() != EquipmentSlot.HAND) return;
+        Player p = e.getPlayer();
+        if (!isTool(p.getInventory().getItemInMainHand())) return;
+        e.setCancelled(true);
+        if (!p.hasPermission(PERMISSION)) {
+            error(p, "You do not have permission to use the linking tool.");
+            return;
+        }
+
+        Action action = e.getAction();
+        switch (action) {
+            case LEFT_CLICK_AIR, LEFT_CLICK_BLOCK -> {
+                if (p.isSneaking()) cycleMode(p);
+            }
+            case RIGHT_CLICK_BLOCK -> {
+                if (e.getClickedBlock() != null) useOn(p, e.getClickedBlock());
+            }
+            default -> { }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onBlockDamage(BlockDamageEvent e) {
+        if (isTool(e.getPlayer().getInventory().getItemInMainHand())) e.setCancelled(true);
+    }
+
+    @EventHandler
+    public void onItemHeld(PlayerItemHeldEvent e) {
+        Session ses = sessions.get(e.getPlayer().getUniqueId());
+        if (ses != null) ses.clearPending();
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent e) {
+        sessions.remove(e.getPlayer().getUniqueId());
+    }
+
+    // =====================================================================================
+    // interaction
+    // =====================================================================================
+
+    private void cycleMode(Player p) {
+        Session ses = session(p);
+        Mode[] modes = Mode.values();
+        ses.mode = modes[(ses.mode.ordinal() + 1) % modes.length];
+        ses.clearPending();
+        bar(p, "Linking tool mode: " + ses.mode.name(), NamedTextColor.AQUA);
+    }
+
+    private void useOn(Player p, Block block) {
+        Session ses = session(p);
+        Optional<Node> hit = s.network.nodeAt(block);
+        if (hit.isEmpty()) {
+            error(p, "Not an electrical component");
+            return;
+        }
+        Node node = hit.get();
+        switch (ses.mode) {
+            case INSPECT -> {
+                for (Component line : s.gui.describe(node)) p.sendMessage(line);
+            }
+            case CONNECT -> connect(p, ses, node);
+            case DISCONNECT -> disconnect(p, ses, node);
+        }
+    }
+
+    private void connect(Player p, Session ses, Node clicked) {
+        if (!ses.hasPending()) {
+            if (clicked.type() == NodeType.LIGHT) {
+                error(p, "A lamp is the end of the line - start from the upstream component.");
+                return;
+            }
+            if (clicked.type() == NodeType.PANEL) {
+                s.gui.openCircuitSelect(p, clicked, slot -> {
+                    ses.setPending(clicked, slot);
+                    bar(p, "Circuit " + (slot + 1) + " selected - now right-click a switch or lamp",
+                            NamedTextColor.YELLOW);
+                });
+                return;
+            }
+            ses.setPending(clicked, -1);
+            bar(p, "Selected " + LinkRules.pretty(clicked.type())
+                    + " - right-click the downstream component (sneak+left-click to change mode)",
+                    NamedTextColor.YELLOW);
+            return;
+        }
+
+        if (clicked.id().equals(ses.pendingId)) {
+            ses.clearPending();
+            bar(p, "Selection cleared", NamedTextColor.GRAY);
+            return;
+        }
+
+        Node up = s.network.node(ses.pendingWorld, ses.pendingId);
+        if (up == null) {
+            ses.clearPending();
+            error(p, "The selected component no longer exists.");
+            return;
+        }
+        if (!up.key().world().equals(clicked.key().world())) {
+            error(p, "Both components must be in the same world.");
+            return;
+        }
+
+        McItem cableItem = cableInOffHand(p);
+        if (cableItem == null) {
+            if (p.getGameMode() != GameMode.CREATIVE) {
+                error(p, "Hold Overhead or Underground Cable in your off hand.");
+                return;
+            }
+            cableItem = McItem.CABLE_OVERHEAD;
+        }
+        CableType type = cableItem == McItem.CABLE_UNDERGROUND ? CableType.UNDERGROUND : CableType.OVERHEAD;
+        ElectricalConfig.CableSpec spec = s.config.cable(type);
+        String typeName = type == CableType.OVERHEAD ? "overhead" : "underground";
+
+        // 1. span
+        double distance = up.key().distance(clicked.key());
+        if (distance > spec.maxSpan()) {
+            error(p, String.format(Locale.ROOT, "Too far: %.1f blocks (max %d for %s cable)",
+                    distance, (int) spec.maxSpan(), typeName));
+            return;
+        }
+
+        // 2. route (grid-level only)
+        boolean gridLevel = isGridLevel(up);
+        if (gridLevel) {
+            String problem = checkRoute(up, clicked, type, distance);
+            if (problem != null) {
+                error(p, problem);
+                return;
+            }
+        }
+
+        // 3. cable cost
+        int cost = Math.max(1, (int) Math.ceil(distance / spec.blocksPerItem()));
+        boolean survival = p.getGameMode() != GameMode.CREATIVE;
+        PlayerInventory inv = p.getInventory();
+        if (survival) {
+            int have = inv.getItemInOffHand().getAmount();
+            if (have < cost) {
+                error(p, "Need " + cost + " " + cableItem.displayName() + " in your off hand (you have " + have + ").");
+                return;
+            }
+        }
+
+        // 4. build
+        int circuit = up.type() == NodeType.PANEL ? ses.pendingCircuit : -1;
+        NetworkManager.LinkOutcome out = s.network.link(up, clicked, circuit, type);
+        if (!out.ok()) {
+            error(p, out.error());
+            return;
+        }
+
+        if (survival) {
+            ItemStack off = inv.getItemInOffHand();
+            off.setAmount(off.getAmount() - cost);
+            inv.setItemInOffHand(off.getAmount() > 0 ? off : null);
+        }
+        spark(up, clicked);
+        bar(p, "Connected " + LinkRules.pretty(up.type()) + " -> " + LinkRules.pretty(clicked.type())
+                + " (" + String.format(Locale.ROOT, "%.1f", out.link().length()) + " blocks, " + cost + " cable)",
+                NamedTextColor.GREEN);
+        ses.clearPending();
+    }
+
+    private void disconnect(Player p, Session ses, Node clicked) {
+        if (!ses.hasPending()) {
+            ses.setPending(clicked, -1);
+            bar(p, "Selected " + LinkRules.pretty(clicked.type())
+                    + " - right-click the other end to disconnect", NamedTextColor.YELLOW);
+            return;
+        }
+        if (clicked.id().equals(ses.pendingId)) {
+            ses.clearPending();
+            bar(p, "Selection cleared", NamedTextColor.GRAY);
+            return;
+        }
+        Node a = s.network.node(ses.pendingWorld, ses.pendingId);
+        ses.clearPending();
+        if (a == null) {
+            error(p, "The selected component no longer exists.");
+            return;
+        }
+        Link l = s.network.unlink(a, clicked);
+        if (l == null) {
+            error(p, "Those components are not connected.");
+            return;
+        }
+
+        CableType type = l.cable();
+        McItem item = type == CableType.UNDERGROUND ? McItem.CABLE_UNDERGROUND : McItem.CABLE_OVERHEAD;
+        int refund = Math.max(1, (int) Math.ceil(l.length() / s.config.cable(type).blocksPerItem()));
+        if (p.getGameMode() != GameMode.CREATIVE) {
+            Map<Integer, ItemStack> leftovers = p.getInventory().addItem(s.items.create(item, refund));
+            for (ItemStack st : leftovers.values()) p.getWorld().dropItemNaturally(p.getLocation(), st);
+        }
+        spark(a, clicked);
+        bar(p, "Disconnected " + LinkRules.pretty(a.type()) + " -> " + LinkRules.pretty(clicked.type())
+                + " (" + String.format(Locale.ROOT, "%.1f", l.length()) + " blocks, " + refund + " cable returned)",
+                NamedTextColor.GREEN);
+    }
+
+    // =====================================================================================
+    // route checks
+    // =====================================================================================
+
+    /** @return a player-facing problem, or null if the route is clear. */
+    private String checkRoute(Node up, Node down, CableType type, double distance) {
+        World world = Bukkit.getWorld(up.key().world());
+        if (world == null) return "That world is not loaded.";
+
+        BlockKey a = up.key();
+        BlockKey b = down.key();
+        double ax = a.x() + 0.5, ay = a.y() + 0.5, az = a.z() + 0.5;
+        double dx = b.x() - a.x(), dy = b.y() - a.y(), dz = b.z() - a.z();
+        int steps = (int) Math.floor(distance / SAMPLE_STEP);
+
+        int solid = 0;
+        int total = 0;
+        for (int i = 1; i <= steps; i++) {
+            double t = Math.min(1.0, i * SAMPLE_STEP / distance);
+            int x = (int) Math.floor(ax + dx * t);
+            int y = (int) Math.floor(ay + dy * t);
+            int z = (int) Math.floor(az + dz * t);
+            if (sameBlock(x, y, z, a) || sameBlock(x, y, z, b)) continue;
+            // ignore the mounting right at each end (the fence post under a pole insulator, etc.)
+            double along = i * SAMPLE_STEP;
+            if (along < 1.25 || distance - along < 1.25) continue;
+
+            boolean isSolid = world.getBlockAt(x, y, z).getType().isSolid();
+            if (type == CableType.OVERHEAD) {
+                if (isSolid) return "Overhead line is blocked at " + x + ", " + y + ", " + z;
+            } else {
+                total++;
+                if (isSolid) solid++;
+            }
+        }
+
+        if (type == CableType.UNDERGROUND && total > 0) {
+            double fraction = (double) solid / total;
+            double required = s.plugin.getConfig().getDouble("cables.underground.min-solid-fraction", 0.8);
+            if (fraction < required) {
+                return String.format(Locale.ROOT,
+                        "Underground cable must run through solid ground (only %d%% solid)",
+                        Math.round(fraction * 100));
+            }
+        }
+        return null;
+    }
+
+    private static boolean sameBlock(int x, int y, int z, BlockKey k) {
+        return x == k.x() && y == k.y() && z == k.z();
+    }
+
+    static boolean isGridLevel(Node n) {
+        return n.type() == NodeType.GENERATOR || n.type() == NodeType.POLE || n.type() == NodeType.TRANSFORMER;
+    }
+
+    // =====================================================================================
+    // helpers
+    // =====================================================================================
+
+    /** Session for the player, creating it if needed; expires a stale pending selection. */
+    private Session session(Player p) {
+        Session ses = sessions.computeIfAbsent(p.getUniqueId(), id -> new Session());
+        expire(ses);
+        return ses;
+    }
+
+    private static void expire(Session ses) {
+        if (ses.hasPending() && System.currentTimeMillis() - ses.pendingAt > PENDING_MS) ses.clearPending();
+    }
+
+    private boolean isTool(ItemStack stack) {
+        return s.items.identify(stack).map(m -> m == McItem.LINKING_TOOL).orElse(false);
+    }
+
+    /** CABLE_OVERHEAD / CABLE_UNDERGROUND in the off hand, or null. */
+    private McItem cableInOffHand(Player p) {
+        Optional<McItem> m = s.items.identify(p.getInventory().getItemInOffHand());
+        if (m.isEmpty()) return null;
+        return switch (m.get()) {
+            case CABLE_OVERHEAD, CABLE_UNDERGROUND -> m.get();
+            default -> null;
+        };
+    }
+
+    private void spark(Node a, Node b) {
+        Location la = NetworkManager.center(a.key());
+        Location lb = NetworkManager.center(b.key());
+        if (la != null) s.effects.spark(la);
+        if (lb != null) s.effects.spark(lb);
+    }
+
+    private static void bar(Player p, String text, NamedTextColor color) {
+        p.sendActionBar(Component.text(text, color));
+    }
+
+    private static void error(Player p, String text) {
+        bar(p, text, NamedTextColor.RED);
+    }
+
+    /** Yellow dust over the pending node, for every player holding the tool with a selection. */
+    private void pulse() {
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            Session ses = sessions.get(p.getUniqueId());
+            if (ses == null) continue;
+            expire(ses);
+            if (!ses.hasPending() || !isTool(p.getInventory().getItemInMainHand())) continue;
+            Node node = s.network.node(ses.pendingWorld, ses.pendingId);
+            if (node == null) {
+                ses.clearPending();
+                continue;
+            }
+            Location loc = NetworkManager.center(node.key());
+            if (loc == null) continue;
+            p.spawnParticle(Particle.DUST, loc, 6, 0.25, 0.25, 0.25, 0.0,
+                    new Particle.DustOptions(Color.YELLOW, 1.0f));
+        }
+    }
+}

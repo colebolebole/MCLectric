@@ -1,0 +1,89 @@
+# MCLectric
+
+A realistic electricity plugin for **Paper 26.3** (Java 25). Build a power grid from generation to the light bulb:
+
+```
+Generator ─► Step-up Transformer ─► Poles / Lines ─► Step-down Transformer ─► Panel ─► Breaker (circuit) ─► Switch ─► Lamp
+```
+
+## Building
+
+```powershell
+$env:JAVA_HOME = "$PWD\.jdk\jdk-25.0.5.1+2"; .\gradlew.bat build
+```
+
+The jar is written to `build/libs/MCLectric-<version>.jar`. Drop it into the server's `plugins/` folder.
+
+## Components
+
+| Item | Block | Role |
+|---|---|---|
+| Solar Panel | daylight detector | Up to 400 W, following the sun. Rain cuts output to 30 %, a thunderstorm to 15 %. Needs open sky. |
+| Wind Turbine | lightning rod | Up to 2.5 kW. Stronger higher up and in storms; nearby blocks rob it of wind; it feathers above 25 m/s. |
+| Utility Pole Insulator | end rod | Junction for line segments. Carries any voltage. Lightning can burn it out. |
+| Step-Up / Step-Down Transformer | iron block | Output = input × secondary/primary. Taps (120 V / 230 V / 7.2 kV / 14.4 kV) and kVA size are set in its GUI while de-energized. |
+| Electrical Panel (120 V / 230 V) | iron trapdoor | Holds a main breaker plus 12 circuit breakers. Must be fed by a transformer. |
+| Circuit Breakers 15–50 A, Main 100/200 A | — | Installed in the panel GUI. Trip on overcurrent: thermal (time-delayed) or instant at 5×. |
+| Light Switch (120 V / 230 V) | lever | Optional between a circuit and its lamps. |
+| Redstone Lamp (120 V / 230 V) | redstone lamp | 60 W load. Controlled only by the grid, not by vanilla redstone. |
+| Overhead / Underground Cable | — | Held in the off hand while linking; used up by distance. |
+| Lineman's Linking Tool | blaze rod | Makes, cuts and inspects connections. |
+
+## Wiring with the Linking Tool
+
+1. Hold **Overhead Cable** or **Underground Cable** in your off hand.
+2. Right-click the **upstream** component, then the **downstream** one. For a panel, choose the circuit (breaker slot) in the window that opens.
+3. **Sneak + left-click** cycles the tool's mode: CONNECT → DISCONNECT → INSPECT. Disconnecting refunds the cable.
+
+Rules:
+- **Allowed connections:** generator → pole/transformer; pole → pole/transformer/panel; transformer → pole/transformer/panel; panel circuit → switch/lamp; switch → lamp.
+- **Single feed:** transformers, panels, switches and lamps each accept exactly one feed.
+- **Overhead lines** (grid-level) need a clear line of sight. Max span is 32 blocks; 1 cable item covers 8 blocks.
+- **Underground lines** (grid-level) must run through at least 80 % solid ground. Max span is 24 blocks; 1 cable item covers 4 blocks. Lightning can't touch them.
+- **House wiring** (from a panel or switch) isn't path-checked; only the span limit applies.
+
+## The simulation
+
+The grid is solved once per second, and again right away after any change.
+
+- **Voltage:**
+  - Each generator outputs its selected voltage (120 V or 230 V, set in its GUI).
+  - Transformers multiply voltage by their ratio.
+  - A panel wired straight to generation (no transformer) won't energize.
+- **Overvoltage burns things out.** Anything that sees more than 110 % of its rating burns out, with sparks, smoke and a message, and must be broken and replaced:
+  - The surge travels through closed breakers and switches, so feeding 230 V into a 120 V panel destroys the panel, its breakers, and the 120 V switches and lamps behind it.
+  - An open breaker protects its circuit.
+  - A higher voltage back-fed into a lower-voltage generator burns that generator out.
+- **Undervoltage** (below 80 %): loads brown out and stay dark, but take no damage.
+- **Current:**
+  - Lamps draw `P = 60 W × (V/Vrated)²`.
+  - Circuit amps = W / V.
+  - Breakers heat up while overloaded (about 10 s at 2×, about 53 s at 1.25×) and trip instantly at 5×. Reset them in the panel.
+- **Transformers** overheat and burn out under a sustained load above their kVA rating.
+- **Line losses:**
+  - Every cable loses `I²R`. Stepping up to 7.2 kV for long runs cuts losses by about 1000× compared with 230 V.
+  - Losses are added to demand.
+- **Supply and demand:** when an island of the grid asks for more than its generators can give, voltage sags in proportion. Below 80 % the lamps go dark.
+- **Loops:** loops through transformers are shut down as a fault.
+
+## Commands
+
+| Command | Permission | |
+|---|---|---|
+| `/mclectric give <player> <item> [amount]` | `mclectric.admin` | Give items (`/mclectric items` lists the ids). |
+| `/mclectric inspect` | — | Readout of the component you're looking at. |
+| `/mclectric debug` | `mclectric.admin` | Grid statistics and recent events. |
+| `/mclectric reload` | `mclectric.admin` | Re-read `config.yml`. |
+
+Alias: `/mcl`. Placing, wiring and operating components needs `mclectric.use` (granted by default).
+
+## Adding power sources
+
+Implement `dev.mclectric.core.generation.GeneratorType` (id, display name, rated watts, `outputWatts(EnvironmentSample, Node)`) and register it with `GeneratorRegistry` in `ConfigLoader`. Then add an `McItem` that creates `Node.generator(key, "<your id>", volts)`. The simulator itself needs no changes.
+
+## Layout
+
+- `core/` — pure-Java model and solver (`Simulator`). Unit-tested; no Bukkit imports.
+- `network/NetworkManager` — owns the per-world graphs, the tick loop, and applies results to the world.
+- `storage/NetworkStore` — `plugins/MCLectric/networks/<world>.json`.
+- `items/`, `recipes/`, `command/`, `listener/`, `linking/`, `render/`, `gui/`, `effects/`, `generation/` — the Bukkit-facing subsystems.

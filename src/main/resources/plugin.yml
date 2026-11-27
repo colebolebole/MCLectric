@@ -1,0 +1,13 @@
+name: MCLectric
+version: '${version}'
+main: dev.mclectric.MCLectricPlugin
+api-version: '26.3'
+description: Realistic electrical grids - generation, transmission, transformers, panels and breakers.
+authors: [MCLectric]
+permissions:
+  mclectric.use:
+    description: Place, wire and operate electrical components.
+    default: true
+  mclectric.admin:
+    description: /mclectric give, reload and debug.
+    default: op

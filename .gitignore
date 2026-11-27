@@ -1,0 +1,6 @@
+.gradle/
+build/
+.jdk/
+.dl/
+.idea/
+*.iml

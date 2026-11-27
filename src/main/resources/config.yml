@@ -1,0 +1,74 @@
+# MCLectric configuration
+# Changes take effect with /mclectric reload (item materials and recipes need a restart).
+
+electrical:
+  # A component burns out when it sees more than rated voltage * (1 + tolerance).
+  overvoltage-tolerance: 0.10
+  # Loads below this fraction of rated voltage stop working (no damage).
+  brownout-threshold: 0.80
+  # Output voltages selectable on generators.
+  generator-voltages: [120, 230]
+  # Taps selectable on either side of a transformer (distribution + transmission).
+  transformer-voltages: [120, 230, 7200, 14400]
+  # Voltage variants of panels, switches and lamps.
+  distribution-voltages: [120, 230]
+
+generators:
+  solar:
+    peak-watts: 400
+    rain-factor: 0.3
+    thunder-factor: 0.15
+  wind:
+    rated-watts: 2500
+    # m/s at the hub. Wind grows with height, storms; nearby blocks slow it.
+    cut-in-speed: 3
+    rated-speed: 12
+    cut-out-speed: 25
+
+cables:
+  overhead:
+    # Resistance per block of run. Losses = I^2 * R, so step up voltage for long lines!
+    ohms-per-block: 0.005
+    max-span: 32
+    blocks-per-item: 8
+  underground:
+    ohms-per-block: 0.004
+    max-span: 24
+    blocks-per-item: 4
+    # fraction of sampled points along an underground run that must be solid blocks
+    min-solid-fraction: 0.8
+
+breakers:
+  # Current at/above this multiple of the rating trips instantly.
+  instant-trip-multiple: 5.0
+  # Thermal trip: seconds to trip ~= constant / (ratio^2 - 1). 30 => ~10s at 2x, ~53s at 1.25x.
+  thermal-trip-constant: 30.0
+  cool-time: 20.0
+
+transformers:
+  efficiency: 0.98
+  default-kva: 25
+  overheat-constant: 60.0
+  cool-time: 60.0
+  # Taps can only be changed while the transformer is de-energized.
+  require-deenergized-to-retap: true
+
+panels:
+  circuit-slots: 12
+
+loads:
+  lamp-watts: 60
+
+weather:
+  # Chance that lightning striking within 3 blocks of a pole burns it out / cuts one overhead cable.
+  lightning-pole-burn-chance: 0.35
+  lightning-cut-chance: 0.5
+
+recipes:
+  enabled: true
+
+# Per-item material overrides, e.g.:
+# items:
+#   transformer_step_up:
+#     material: IRON_BLOCK
+items: {}

@@ -1,0 +1,59 @@
+package dev.mclectric.core;
+
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Tunable electrical constants. Defaults are sane for play; the Bukkit layer overwrites them
+ * from config.yml. Plain mutable fields on purpose (simple to load and to tweak in tests).
+ */
+public final class ElectricalConfig {
+
+    /** Fractional overvoltage tolerated before a component burns out (0.10 = +10%). */
+    public double overvoltageTolerance = 0.10;
+    /** Below this fraction of rated voltage a load browns out (stays off, no damage). */
+    public double brownoutThreshold = 0.80;
+
+    /** Output voltages a generator may be set to. */
+    public List<Double> generatorVoltages = new ArrayList<>(List.of(120.0, 230.0));
+    /** Every voltage tap a transformer side may be set to. */
+    public List<Double> transformerVoltages = new ArrayList<>(List.of(120.0, 230.0, 7200.0, 14400.0));
+    /** Voltage variants for panels, switches and lights. */
+    public List<Double> distributionVoltages = new ArrayList<>(List.of(120.0, 230.0));
+
+    public final Map<CableType, CableSpec> cables = new EnumMap<>(CableType.class);
+
+    /** Ratio of rated current at/above which a breaker trips instantly (magnetic trip). */
+    public double breakerInstantMultiple = 5.0;
+    /** Thermal trip constant (s). Time to trip at ratio r is about constant / (r^2 - 1). */
+    public double breakerTripConstant = 30.0;
+    /** Seconds for a fully heated breaker to cool completely. */
+    public double breakerCoolTime = 20.0;
+
+    public double transformerEfficiency = 0.98;
+    public double transformerDefaultKva = 25.0;
+    /** Overheat constant (s) for transformers, same curve as breakers. */
+    public double transformerHeatConstant = 60.0;
+    public double transformerCoolTime = 60.0;
+
+    public int panelSlots = 12;
+    public double lightWatts = 60.0;
+
+    public ElectricalConfig() {
+        cables.put(CableType.OVERHEAD, new CableSpec(0.005, 32, 8));
+        cables.put(CableType.UNDERGROUND, new CableSpec(0.004, 24, 4));
+    }
+
+    public CableSpec cable(CableType t) {
+        return cables.get(t);
+    }
+
+    /**
+     * @param ohmsPerBlock  conductor resistance per block of run (both conductors combined)
+     * @param maxSpan       maximum distance in blocks for a single link
+     * @param blocksPerItem how many blocks of run one cable item covers
+     */
+    public record CableSpec(double ohmsPerBlock, double maxSpan, double blocksPerItem) { }
+}

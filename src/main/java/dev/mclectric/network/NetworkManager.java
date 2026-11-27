@@ -1,0 +1,442 @@
+package dev.mclectric.network;
+
+import dev.mclectric.Services;
+import dev.mclectric.core.BlockKey;
+import dev.mclectric.core.BreakerSlot;
+import dev.mclectric.core.CableType;
+import dev.mclectric.core.ElectricalConfig;
+import dev.mclectric.core.GridGraph;
+import dev.mclectric.core.Link;
+import dev.mclectric.core.LinkRules;
+import dev.mclectric.core.Node;
+import dev.mclectric.core.NodeReport;
+import dev.mclectric.core.NodeType;
+import dev.mclectric.core.SimEvent;
+import dev.mclectric.core.SimulationResult;
+import dev.mclectric.core.Simulator;
+import dev.mclectric.core.generation.EnvironmentSample;
+import dev.mclectric.core.generation.GeneratorType;
+import dev.mclectric.items.McItem;
+import dev.mclectric.storage.NetworkStore;
+import org.bukkit.Bukkit;
+import org.bukkit.Chunk;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.block.data.BlockData;
+import org.bukkit.block.data.Lightable;
+import org.bukkit.block.data.Powerable;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.world.ChunkLoadEvent;
+import org.bukkit.event.world.WorldLoadEvent;
+import org.bukkit.event.world.WorldSaveEvent;
+import org.bukkit.event.world.WorldUnloadEvent;
+import org.bukkit.scheduler.BukkitTask;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.logging.Level;
+
+/**
+ * Owns every world's {@link GridGraph}, runs the {@link Simulator} and applies results to the world.
+ *
+ * <p><b>Threading:</b> every method must be called on the main thread. Only file writes are async.
+ *
+ * <p><b>Solve cadence:</b> every world is solved once per second; any mutation through this class
+ * (or {@link #markDirty}) schedules an extra solve on the next tick. After each solve, lamps are
+ * updated, events are dispatched to {@code FailureEffects}, and all {@link SolveListener}s run.
+ */
+public final class NetworkManager implements Listener {
+
+    private static final int PERIODIC_TICKS = 20;
+    private static final int SAMPLE_TICKS = 100;
+    private static final int SAVE_TICKS = 600;
+
+    private final Services s;
+    private final ElectricalConfig cfg;
+    private final Simulator simulator;
+    private final NetworkStore store;
+
+    private final Map<String, WorldState> worlds = new HashMap<>();
+    private final List<SolveListener> listeners = new CopyOnWriteArrayList<>();
+    private BukkitTask task;
+    private long tick;
+
+    private static final class WorldState {
+        final GridGraph graph;
+        SimulationResult result = SimulationResult.EMPTY;
+        final Map<UUID, EnvironmentSample> samples = new HashMap<>();
+        boolean dirty = true;
+        boolean unsaved;
+        int lastSolveTick = -1;
+
+        WorldState(GridGraph graph) { this.graph = graph; }
+    }
+
+    /** Outcome of {@link #link}: exactly one of {@code link}/{@code error} is non-null. */
+    public record LinkOutcome(Link link, String error) {
+        public boolean ok() { return link != null; }
+    }
+
+    /** What {@link #removeNodeAt} removed. */
+    public record Removed(Node node, List<Link> links) { }
+
+    public NetworkManager(Services services, NetworkStore store) {
+        this.s = services;
+        this.cfg = services.config;
+        this.simulator = new Simulator(cfg);
+        this.store = store;
+    }
+
+    // =====================================================================================
+    // lifecycle
+    // =====================================================================================
+
+    public void start() {
+        for (World w : Bukkit.getWorlds()) loadWorld(w);
+        task = Bukkit.getScheduler().runTaskTimer(s.plugin, this::tick, 1L, 1L);
+    }
+
+    public void shutdown() {
+        if (task != null) task.cancel();
+        for (Map.Entry<String, WorldState> e : worlds.entrySet()) {
+            store.write(e.getKey(), store.serialize(e.getValue().graph));
+        }
+        worlds.clear();
+    }
+
+    public void addListener(SolveListener l) { listeners.add(l); }
+
+    private void loadWorld(World w) {
+        worlds.computeIfAbsent(w.getName(), n -> new WorldState(store.load(n)));
+    }
+
+    @EventHandler
+    public void onWorldLoad(WorldLoadEvent e) { loadWorld(e.getWorld()); }
+
+    @EventHandler
+    public void onWorldSave(WorldSaveEvent e) { saveAsync(e.getWorld().getName()); }
+
+    @EventHandler
+    public void onWorldUnload(WorldUnloadEvent e) {
+        WorldState ws = worlds.remove(e.getWorld().getName());
+        if (ws != null) store.write(e.getWorld().getName(), store.serialize(ws.graph));
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onChunkLoad(ChunkLoadEvent e) {
+        WorldState ws = worlds.get(e.getWorld().getName());
+        if (ws == null) return;
+        Chunk c = e.getChunk();
+        for (Node n : ws.graph.nodes()) {
+            BlockKey k = n.key();
+            if (k.x() >> 4 == c.getX() && k.z() >> 4 == c.getZ()) applyVisual(e.getWorld(), n, ws.result.node(n.id()));
+        }
+    }
+
+    private void saveAsync(String world) {
+        WorldState ws = worlds.get(world);
+        if (ws == null || !ws.unsaved) return;
+        ws.unsaved = false;
+        String json = store.serialize(ws.graph);
+        Bukkit.getScheduler().runTaskAsynchronously(s.plugin, () -> store.write(world, json));
+    }
+
+    // =====================================================================================
+    // queries
+    // =====================================================================================
+
+    public static BlockKey key(Block b) {
+        return new BlockKey(b.getWorld().getName(), b.getX(), b.getY(), b.getZ());
+    }
+
+    /** Block centre for a key, or null if the world is not loaded. */
+    public static Location center(BlockKey k) {
+        World w = Bukkit.getWorld(k.world());
+        return w == null ? null : new Location(w, k.x() + 0.5, k.y() + 0.5, k.z() + 0.5);
+    }
+
+    /** Graph of a world (created empty if the world has none yet). */
+    public GridGraph graph(World world) {
+        return state(world.getName()).graph;
+    }
+
+    /** Graph by world name, or null if that world is not loaded. */
+    public GridGraph graph(String world) {
+        WorldState ws = worlds.get(world);
+        return ws == null ? null : ws.graph;
+    }
+
+    public Optional<Node> nodeAt(Block block) {
+        WorldState ws = worlds.get(block.getWorld().getName());
+        return ws == null ? Optional.empty() : ws.graph.nodeAt(key(block));
+    }
+
+    /** Node by world + id, or null. */
+    public Node node(String world, UUID id) {
+        WorldState ws = worlds.get(world);
+        return ws == null ? null : ws.graph.node(id);
+    }
+
+    public SimulationResult result(String world) {
+        WorldState ws = worlds.get(world);
+        return ws == null ? SimulationResult.EMPTY : ws.result;
+    }
+
+    /** Latest report for a node (never null). */
+    public NodeReport report(Node node) {
+        return result(node.key().world()).node(node.id());
+    }
+
+    public ElectricalConfig config() { return cfg; }
+
+    /**
+     * For managed lamps: whether the simulation wants it lit. Null if the block is not a managed lamp.
+     * Used by the redstone listener to override vanilla redstone behaviour.
+     */
+    public Boolean desiredLampState(Block block) {
+        Optional<Node> n = nodeAt(block);
+        if (n.isEmpty() || n.get().type() != NodeType.LIGHT) return null;
+        return !n.get().burnt() && report(n.get()).powered();
+    }
+
+    // =====================================================================================
+    // mutations
+    // =====================================================================================
+
+    /**
+     * Registers a component for a freshly placed block. The caller has already verified the item is
+     * placeable and the block is not already a node.
+     */
+    public Node placeNode(Block block, McItem item) {
+        BlockKey k = key(block);
+        double defaultGenV = cfg.generatorVoltages.isEmpty() ? 230 : cfg.generatorVoltages.getLast();
+        Node node = switch (item) {
+            case SOLAR_PANEL, WIND_TURBINE -> Node.generator(k, item.generatorTypeId(), defaultGenV);
+            case UTILITY_POLE -> Node.pole(k);
+            case TRANSFORMER_STEP_UP -> Node.transformer(k, 230, 7200, cfg.transformerDefaultKva);
+            case TRANSFORMER_STEP_DOWN_120 -> Node.transformer(k, 7200, 120, cfg.transformerDefaultKva);
+            case TRANSFORMER_STEP_DOWN_230 -> Node.transformer(k, 7200, 230, cfg.transformerDefaultKva);
+            case PANEL_120, PANEL_230 -> Node.panel(k, item.volts(), cfg.panelSlots);
+            case SWITCH_120, SWITCH_230 -> Node.lightSwitch(k, item.volts());
+            case LAMP_120, LAMP_230 -> Node.light(k, item.volts(), cfg.lightWatts);
+            default -> throw new IllegalArgumentException(item + " is not placeable");
+        };
+        WorldState ws = state(k.world());
+        ws.graph.addNode(node);
+        changed(ws);
+        return node;
+    }
+
+    /** Removes the node at a block with all its links. @return what was removed, or null. */
+    public Removed removeNodeAt(Block block) {
+        WorldState ws = worlds.get(block.getWorld().getName());
+        if (ws == null) return null;
+        Optional<Node> n = ws.graph.nodeAt(key(block));
+        if (n.isEmpty()) return null;
+        List<Link> links = ws.graph.removeNode(n.get().id());
+        ws.samples.remove(n.get().id());
+        changed(ws);
+        return new Removed(n.get(), links);
+    }
+
+    /**
+     * Connects {@code up -> down} after validating {@link LinkRules}. Span/line-of-sight/cable cost
+     * checks are the linking tool's job and must happen before calling this.
+     */
+    public LinkOutcome link(Node up, Node down, int circuit, CableType cable) {
+        if (!up.key().world().equals(down.key().world())) return new LinkOutcome(null, "Both ends must be in the same world.");
+        WorldState ws = state(up.key().world());
+        String err = LinkRules.validate(ws.graph, up, down, circuit);
+        if (err != null) return new LinkOutcome(null, err);
+        Link l = Link.create(up, down, up.type() == NodeType.PANEL ? circuit : -1, cable);
+        ws.graph.addLink(l);
+        changed(ws);
+        return new LinkOutcome(l, null);
+    }
+
+    /** Removes the link between two nodes (either direction). @return the removed link or null. */
+    public Link unlink(Node a, Node b) {
+        WorldState ws = worlds.get(a.key().world());
+        if (ws == null) return null;
+        Optional<Link> l = ws.graph.linkBetween(a.id(), b.id());
+        if (l.isEmpty()) return null;
+        ws.graph.removeLink(l.get().id());
+        changed(ws);
+        return l.get();
+    }
+
+    /** Removes a specific link (e.g. lightning cut). */
+    public Link removeLink(String world, UUID linkId) {
+        WorldState ws = worlds.get(world);
+        if (ws == null) return null;
+        Link l = ws.graph.removeLink(linkId);
+        if (l != null) changed(ws);
+        return l;
+    }
+
+    /** Flips or sets a light switch and updates the lever's look. */
+    public void setSwitch(Node sw, boolean on) {
+        if (sw.type() != NodeType.SWITCH) return;
+        sw.setSwitchOn(on);
+        WorldState ws = state(sw.key().world());
+        World w = Bukkit.getWorld(sw.key().world());
+        if (w != null) applyVisual(w, sw, ws.result.node(sw.id()));
+        changed(ws);
+    }
+
+    /**
+     * Call after mutating node state directly (breaker installed/toggled, taps changed, burnt flag
+     * cleared, ...). Schedules a re-solve next tick and a save.
+     */
+    public void markDirty(String world) {
+        WorldState ws = worlds.get(world);
+        if (ws != null) changed(ws);
+    }
+
+    /** Re-solves every world next tick (after config reload). */
+    public void markAllDirty() {
+        for (WorldState ws : worlds.values()) ws.dirty = true;
+    }
+
+    /** Marks a node burnt (e.g. lightning) with effects; re-solve follows. */
+    public void burnNode(Node node, String reason) {
+        if (node.burnt()) return;
+        node.setBurnt(true);
+        Location loc = center(node.key());
+        if (loc != null && s.effects != null) {
+            s.effects.play(new SimEvent(SimEvent.Type.BURN, node.id(), SimEvent.NONE, 0, reason), node, loc);
+        }
+        markDirty(node.key().world());
+    }
+
+    /** Installs or removes (null) a breaker in a panel slot ({@link SimEvent#MAIN} for the main). */
+    public void setBreaker(Node panel, int slot, BreakerSlot breaker) {
+        if (slot == SimEvent.MAIN) panel.panel().setMain(breaker);
+        else panel.panel().setCircuit(slot, breaker);
+        markDirty(panel.key().world());
+    }
+
+    private WorldState state(String world) {
+        return worlds.computeIfAbsent(world, n -> new WorldState(new GridGraph(n)));
+    }
+
+    private void changed(WorldState ws) {
+        ws.dirty = true;
+        ws.unsaved = true;
+    }
+
+    // =====================================================================================
+    // simulation loop
+    // =====================================================================================
+
+    private void tick() {
+        tick++;
+        int now = Bukkit.getCurrentTick();
+        boolean periodic = tick % PERIODIC_TICKS == 0;
+        boolean sample = tick % SAMPLE_TICKS == 1;
+        for (Map.Entry<String, WorldState> e : worlds.entrySet()) {
+            WorldState ws = e.getValue();
+            World world = Bukkit.getWorld(e.getKey());
+            if (world == null) continue;
+            if (sample) sampleGenerators(world, ws);
+            if (!periodic && !ws.dirty) continue;
+            try {
+                solve(world, ws, now);
+            } catch (RuntimeException ex) {
+                s.plugin.getLogger().log(Level.SEVERE, "Grid solve failed in " + world.getName(), ex);
+                ws.dirty = false;
+            }
+        }
+        if (tick % SAVE_TICKS == 0) for (String w : new ArrayList<>(worlds.keySet())) saveAsync(w);
+    }
+
+    private void solve(World world, WorldState ws, int now) {
+        double dt = ws.lastSolveTick < 0 ? 0 : Math.min(2.0, (now - ws.lastSolveTick) / 20.0);
+        ws.lastSolveTick = now;
+        ws.dirty = false;
+
+        Map<UUID, Double> available = new HashMap<>();
+        for (Node n : ws.graph.nodes()) {
+            if (n.type() != NodeType.GENERATOR || n.burnt()) continue;
+            GeneratorType type = s.generators.get(n.generator().typeId());
+            if (type == null) continue;
+            EnvironmentSample env = ws.samples.get(n.id());
+            if (env == null) {
+                env = EnvironmentSample.fallback(world.getTime(), world.getFullTime(), world.hasStorm(),
+                        world.isThundering(), n.key().y(), world.getSeed());
+            } else {
+                // keep the clock fresh between samples; local conditions come from the cached sample
+                env = new EnvironmentSample(world.getTime(), world.getFullTime(), world.hasStorm() && env.raining(),
+                        world.isThundering() && env.thundering(), env.skyAccess(), env.y(), env.obstruction(), env.worldSeed());
+            }
+            available.put(n.id(), type.outputWatts(env, n));
+        }
+
+        Set<UUID> burntBefore = new HashSet<>();
+        for (Node n : ws.graph.nodes()) if (n.burnt()) burntBefore.add(n.id());
+
+        SimulationResult result = simulator.solve(ws.graph, available, dt);
+        ws.result = result;
+        if (!result.events().isEmpty()) ws.unsaved = true;
+
+        for (Node n : ws.graph.nodes()) applyVisual(world, n, result.node(n.id()));
+        for (SimEvent ev : result.events()) {
+            Node n = ws.graph.node(ev.node());
+            Location loc = n == null ? null : center(n.key());
+            if (loc != null && s.effects != null) s.effects.play(ev, n, loc);
+        }
+        for (SolveListener l : listeners) {
+            try {
+                l.onSolved(world, ws.graph, result);
+            } catch (RuntimeException ex) {
+                s.plugin.getLogger().log(Level.WARNING, "Solve listener failed: " + l.getClass().getSimpleName(), ex);
+            }
+        }
+    }
+
+    private void sampleGenerators(World world, WorldState ws) {
+        if (s.sampler == null) return;
+        for (Node n : ws.graph.nodes()) {
+            if (n.type() != NodeType.GENERATOR) continue;
+            BlockKey k = n.key();
+            if (!world.isChunkLoaded(k.x() >> 4, k.z() >> 4)) continue;
+            try {
+                ws.samples.put(n.id(), s.sampler.sample(world.getBlockAt(k.x(), k.y(), k.z()), n));
+            } catch (RuntimeException ex) {
+                s.plugin.getLogger().log(Level.WARNING, "Environment sampling failed at " + k, ex);
+            }
+        }
+    }
+
+    /** Makes the block reflect simulation state: lamp lit/unlit, lever position. Loaded chunks only. */
+    private void applyVisual(World world, Node n, NodeReport report) {
+        BlockKey k = n.key();
+        if (!world.isChunkLoaded(k.x() >> 4, k.z() >> 4)) return;
+        Block b = world.getBlockAt(k.x(), k.y(), k.z());
+        if (n.type() == NodeType.LIGHT && b.getType() == Material.REDSTONE_LAMP) {
+            boolean lit = !n.burnt() && report.powered();
+            BlockData data = b.getBlockData();
+            if (data instanceof Lightable l && l.isLit() != lit) {
+                l.setLit(lit);
+                b.setBlockData(l, false);
+            }
+        } else if (n.type() == NodeType.SWITCH && b.getType() == Material.LEVER) {
+            BlockData data = b.getBlockData();
+            if (data instanceof Powerable p && p.isPowered() != n.switchOn()) {
+                p.setPowered(n.switchOn());
+                b.setBlockData(p, false);
+            }
+        }
+    }
+}
