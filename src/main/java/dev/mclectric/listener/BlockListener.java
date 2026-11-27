@@ -85,7 +85,11 @@ public final class BlockListener implements Listener {
         if (id.isEmpty() || !id.get().placeable()) return;
         Block block = e.getBlockPlaced();
         if (s.network.nodeAt(block).isPresent()) return;
-        s.network.placeNode(block, id.get());
+        Node placed = s.network.placeNode(block, id.get());
+        // Transformers have no front of their own: their screen faces whoever placed them.
+        if (placed.type() == NodeType.TRANSFORMER) {
+            placed.setFacing(e.getPlayer().getFacing().getOppositeFace().name());
+        }
         e.getPlayer().sendActionBar(msg("Placed " + id.get().displayName(), NamedTextColor.GREEN));
     }
 

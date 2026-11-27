@@ -130,19 +130,28 @@ The example uses one solar panel, a short power line and a single-room house wit
 ### Step 2 — Place the step-up transformer
 Place a **Step-Up Transformer (230V → 7.2kV)** within a few blocks of the solar panel. It comes pre-set, so no configuration is needed.
 
+A live **status screen** appears on the side of the transformer that faces you as you place it, so place it facing where you'll look at it from. The screen shows:
+- **Header:** turns green when it's live, grey when it's de-energized, orange when it's overloaded, and red when it's burnt out.
+- **Big number:** the load in kVA.
+- **Lines:** the taps (`230V → 7.2kV`), a load bar against its kVA rating, live input and output voltages, and a heat bar when it's overheating.
+
 ### Step 3 — Put up poles
 Build poles from fences (or any column you like) and place a **Utility Pole Insulator** (end rod) on top of each one. Space them up to **32 blocks** apart, keeping a clear line of sight between the tops. Overhead cable can't pass through blocks.
 
 ### Step 4 — Place the step-down transformer and the panel
 1. Near the house, place a **Step-Down Transformer (7.2kV → 120V)**.
-2. Inside the house, place an **Electrical Panel (120V)**. It's a sign: put it on a wall for that breaker-box look, or stand it on the floor. The plugin writes the faceplate and keeps it updated with a glowing live readout, for example:
+2. Inside the house, place an **Electrical Panel (120V)**. It's a sign: put it on a wall for that breaker-box look, or stand it on the floor. A lit **status screen** covers the sign's face:
    ```
-   ⚡ PANEL ⚡
-   120V · 100A
-   ON  1.5A
-   ▮▯▯▯▯▯ 2%
+   ┌───────────────────────┐
+   │ Panel · 120V        ⚡ │  ← header: green live, grey no power,
+   ├───────────────────────┤     amber tripped, red fault/burnt
+   │         1.5A          │  ← big reading: total amps
+   │  Load ▮▯▯▯▯▯▯▯ 2%     │
+   │    All circuits on    │
+   │ Main 100A · 1/12 ckts │
+   └───────────────────────┘
    ```
-   The third line shows the status (`NO POWER`, `MAIN TRIPPED`, `NEEDS XFMR`, `BURNT OUT`, …). The last line is a load bar, or a warning such as `⚠ 2 TRIPPED`. Players can't edit the sign.
+   When circuits trip, the header shows an amber `⚠2` and the status line names the problem: `Main breaker tripped`, `No main breaker`, `Needs a transformer`, `Burnt out`, and so on. Players can't edit the sign underneath.
 
 ### Step 5 — Install breakers
 1. Right-click the panel to open its window.

@@ -21,8 +21,8 @@ The jar is written to `build/libs/MCLectric-<version>.jar`. Drop it into the ser
 | Solar Panel | daylight detector | Up to 400 W, following the sun. Rain cuts output to 30 %, a thunderstorm to 15 %. Needs open sky. |
 | Wind Turbine | lightning rod | Up to 2.5 kW. Stronger higher up and in storms; nearby blocks rob it of wind; it feathers above 25 m/s. |
 | Utility Pole Insulator | end rod | Junction for line segments. Carries any voltage. Lightning can burn it out. |
-| Step-Up / Step-Down Transformer | iron block | Output = input × secondary/primary. Taps (120 V / 230 V / 7.2 kV / 14.4 kV) and kVA size are set in its GUI while de-energized. |
-| Electrical Panel (120 V / 230 V) | pale oak sign | Holds a main breaker plus 12 circuit breakers. Must be fed by a transformer. The sign face shows live voltage, status and load. |
+| Step-Up / Step-Down Transformer | iron block | Output = input × secondary/primary. Taps (120 V / 230 V / 7.2 kV / 14.4 kV) and kVA size are set in its GUI while de-energized. A status screen on the side facing whoever placed it shows taps, load, voltages and heat. |
+| Electrical Panel (120 V / 230 V) | pale oak sign | Holds a main breaker plus 12 circuit breakers. Must be fed by a transformer. A lit status screen over the sign shows live amps, load, status and tripped circuits. |
 | Circuit Breakers 15–50 A, Main 100/200 A | — | Installed in the panel GUI. Trip on overcurrent: thermal (time-delayed) or instant at 5×. |
 | Light Switch (120 V / 230 V) | lever | Optional between a circuit and its lamps. |
 | Redstone Lamp (120 V / 230 V) | redstone lamp | 60 W load. Controlled only by the grid, not by vanilla redstone. |

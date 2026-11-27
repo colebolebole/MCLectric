@@ -23,6 +23,8 @@ public final class Node {
     private PanelState panel;
     private boolean switchOn = true;
     private double watts;
+    /** Which way the device's front faces (a compass name such as "NORTH"); null = default. */
+    private String facing;
 
     private Node() { }
 
@@ -92,6 +94,8 @@ public final class Node {
     public void setSwitchOn(boolean on) { this.switchOn = on; }
     public double watts() { return watts; }
     public void setWatts(double watts) { this.watts = watts; }
+    public String facing() { return facing; }
+    public void setFacing(String facing) { this.facing = facing; }
 
     @Override
     public boolean equals(Object o) {

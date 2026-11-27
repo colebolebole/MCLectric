@@ -21,10 +21,18 @@ import dev.mclectric.storage.NetworkStore;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
+import dev.mclectric.screen.DeviceScreens;
+import dev.mclectric.screen.ScreenRenderer;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Material;
 import org.bukkit.Tag;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
+import org.bukkit.block.Sign;
+import org.bukkit.block.sign.Side;
+import org.bukkit.block.sign.SignSide;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.block.data.Lightable;
 import org.bukkit.block.data.Powerable;
@@ -70,7 +78,8 @@ public final class NetworkManager implements Listener {
 
     private final Map<String, WorldState> worlds = new HashMap<>();
     private final List<SolveListener> listeners = new CopyOnWriteArrayList<>();
-    private final PanelSign panelSign = new PanelSign();
+    /** Status screens on panels and transformers; created in {@link #start()}. */
+    private ScreenRenderer screens;
     private BukkitTask task;
     private long tick;
 
@@ -105,12 +114,14 @@ public final class NetworkManager implements Listener {
     // =====================================================================================
 
     public void start() {
+        screens = new ScreenRenderer(s.plugin);
         for (World w : Bukkit.getWorlds()) loadWorld(w);
         task = Bukkit.getScheduler().runTaskTimer(s.plugin, this::tick, 1L, 1L);
     }
 
     public void shutdown() {
         if (task != null) task.cancel();
+        if (screens != null) screens.removeAll();
         for (Map.Entry<String, WorldState> e : worlds.entrySet()) {
             store.write(e.getKey(), store.serialize(e.getValue().graph));
         }
@@ -142,10 +153,7 @@ public final class NetworkManager implements Listener {
         Chunk c = e.getChunk();
         for (Node n : ws.graph.nodes()) {
             BlockKey k = n.key();
-            if (k.x() >> 4 == c.getX() && k.z() >> 4 == c.getZ()) {
-                panelSign.forget(n.id());
-                applyVisual(e.getWorld(), n, ws.result.node(n.id()));
-            }
+            if (k.x() >> 4 == c.getX() && k.z() >> 4 == c.getZ()) applyVisual(e.getWorld(), n, ws.result.node(n.id()));
         }
     }
 
@@ -251,7 +259,7 @@ public final class NetworkManager implements Listener {
         if (n.isEmpty()) return null;
         List<Link> links = ws.graph.removeNode(n.get().id());
         ws.samples.remove(n.get().id());
-        panelSign.forget(n.get().id());
+        if (screens != null) screens.remove(n.get().id());
         changed(ws);
         return new Removed(n.get(), links);
     }
@@ -437,8 +445,16 @@ public final class NetworkManager implements Listener {
                 l.setLit(lit);
                 b.setBlockData(l, false);
             }
-        } else if (n.type() == NodeType.PANEL && Tag.ALL_SIGNS.isTagged(b.getType())) {
-            panelSign.apply(b, n, report);
+        } else if (n.type() == NodeType.PANEL && screens != null) {
+            BlockData data = b.getBlockData();
+            BlockFace face = Tag.ALL_SIGNS.isTagged(b.getType()) ? ScreenRenderer.signFacing(data) : null;
+            if (face == null) {
+                screens.remove(n.id()); // legacy trapdoor panel: no screen
+            } else if (screens.show(n.id(), b, ScreenRenderer.signMount(data), face, DeviceScreens.panel(n, report))) {
+                blankSign(b); // freshly drawn: keep the sign behind empty so its text never shows through
+            }
+        } else if (n.type() == NodeType.TRANSFORMER && screens != null) {
+            screens.show(n.id(), b, ScreenRenderer.Mount.BLOCK_FACE, frontOf(n), DeviceScreens.transformer(n, report));
         } else if (n.type() == NodeType.SWITCH && b.getType() == Material.LEVER) {
             BlockData data = b.getBlockData();
             if (data instanceof Powerable p && p.isPowered() != n.switchOn()) {
@@ -446,5 +462,36 @@ public final class NetworkManager implements Listener {
                 b.setBlockData(p, false);
             }
         }
+    }
+
+    /** The face a transformer's screen goes on: the side facing whoever placed it (south if unknown). */
+    private static BlockFace frontOf(Node n) {
+        if (n.facing() != null) {
+            try {
+                BlockFace f = BlockFace.valueOf(n.facing());
+                if (f.getModY() == 0 && (f.getModX() != 0 || f.getModZ() != 0)) return f;
+            } catch (IllegalArgumentException ignored) {
+                // fall through
+            }
+        }
+        return BlockFace.SOUTH;
+    }
+
+    /** Empties and waxes a panel's sign so nothing shows through its screen and players can't edit it. */
+    private static void blankSign(Block b) {
+        if (!(b.getState() instanceof Sign sign)) return;
+        boolean changed = !sign.isWaxed();
+        for (Side side : Side.values()) {
+            SignSide ss = sign.getSide(side);
+            for (int i = 0; i < 4; i++) {
+                if (!PlainTextComponentSerializer.plainText().serialize(ss.line(i)).isEmpty()) {
+                    ss.line(i, Component.empty());
+                    changed = true;
+                }
+            }
+        }
+        if (!changed) return;
+        sign.setWaxed(true);
+        sign.update(true, false);
     }
 }
