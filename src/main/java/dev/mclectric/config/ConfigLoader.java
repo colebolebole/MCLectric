@@ -2,6 +2,8 @@ package dev.mclectric.config;
 
 import dev.mclectric.core.CableType;
 import dev.mclectric.core.ElectricalConfig;
+import dev.mclectric.core.generation.BatteryStorage;
+import dev.mclectric.core.generation.FuelGenerator;
 import dev.mclectric.core.generation.GeneratorRegistry;
 import dev.mclectric.core.generation.SolarGenerator;
 import dev.mclectric.core.generation.WindGenerator;
@@ -50,11 +52,31 @@ public final class ConfigLoader {
                 c.getDouble("generators.solar.peak-watts", 400),
                 c.getDouble("generators.solar.rain-factor", 0.3),
                 c.getDouble("generators.solar.thunder-factor", 0.15)));
+        gens.register(fuel(c, FuelGenerator.GAS, "Gas Generator", 8000, 15, 8, 3, 0.3));
+        gens.register(fuel(c, FuelGenerator.OIL, "Oil Generator", 25000, 20, 16, 8, 0.3));
+        gens.register(fuel(c, FuelGenerator.COAL, "Coal Power Plant", 150000, 1, 128, 30, 0.4));
+
+        cfg.batteryCapacityKwh = c.getDouble("generators.battery.capacity-kwh", cfg.batteryCapacityKwh);
+        cfg.batteryRateWatts = c.getDouble("generators.battery.rate-watts", cfg.batteryRateWatts);
+        cfg.batteryEfficiency = c.getDouble("generators.battery.efficiency", cfg.batteryEfficiency);
+        gens.register(new BatteryStorage(cfg.batteryCapacityKwh, cfg.batteryRateWatts));
+
         gens.register(new WindGenerator(
                 c.getDouble("generators.wind.rated-watts", 2500),
                 c.getDouble("generators.wind.cut-in-speed", 3),
                 c.getDouble("generators.wind.rated-speed", 12),
                 c.getDouble("generators.wind.cut-out-speed", 25)));
+    }
+
+    private static FuelGenerator fuel(FileConfiguration c, String id, String name, double watts, double minutesPerUnit,
+                                      double tank, double warmup, double idle) {
+        String p = "generators." + id + ".";
+        return new FuelGenerator(id, name,
+                c.getDouble(p + "rated-watts", watts),
+                Math.max(0.01, c.getDouble(p + "minutes-per-fuel", minutesPerUnit)),
+                Math.max(1, c.getDouble(p + "tank-size", tank)),
+                Math.max(0, c.getDouble(p + "warmup-seconds", warmup)),
+                Math.max(0, Math.min(1, c.getDouble(p + "idle-burn", idle))));
     }
 
     private static List<Double> doubles(FileConfiguration c, String path, List<Double> def) {

@@ -95,7 +95,9 @@ public final class ItemServiceImpl implements ItemService {
 
     private static NamedTextColor nameColor(McItem item) {
         return switch (item) {
-            case SOLAR_PANEL, WIND_TURBINE -> NamedTextColor.GREEN;
+            case SOLAR_PANEL, WIND_TURBINE, GRID_BATTERY -> NamedTextColor.GREEN;
+            case GAS_GENERATOR, OIL_GENERATOR, COAL_GENERATOR, GAS_CAN, OIL_BARREL -> NamedTextColor.RED;
+            case TRANSFER_SWITCH -> NamedTextColor.YELLOW;
             case UTILITY_POLE, TRANSFORMER_STEP_UP, TRANSFORMER_STEP_DOWN_120, TRANSFORMER_STEP_DOWN_230 -> NamedTextColor.AQUA;
             case TRANSFORMER_TRANSMISSION_UP, TRANSFORMER_SUBSTATION, CABLE_HIGH_VOLTAGE -> NamedTextColor.DARK_AQUA;
             case PANEL_120, PANEL_230, SWITCH_120, SWITCH_230, LAMP_120, LAMP_230 -> NamedTextColor.YELLOW;
@@ -118,6 +120,38 @@ public final class ItemServiceImpl implements ItemService {
                 lines.add("Turns wind at height into power.");
                 lines.add("Produces more in strong winds; storms can shut it down.");
                 lines.add("Right-click to configure.");
+            }
+            case GAS_GENERATOR -> {
+                lines.add("8 kW standby generator. Burns Gas Cans.");
+                lines.add("Wire it to a Transfer Switch's backup input:");
+                lines.add("it starts itself when utility power fails.");
+            }
+            case OIL_GENERATOR -> {
+                lines.add("25 kW diesel generator. Burns Oil Barrels.");
+                lines.add("Large backup or peaking power.");
+            }
+            case COAL_GENERATOR -> {
+                lines.add("150 kW power plant. Burns coal, charcoal");
+                lines.add("and coal blocks; hoppers can feed it.");
+                lines.add("Slow to start (30 s).");
+            }
+            case GRID_BATTERY -> {
+                lines.add("50 kWh storage, 10 kW charge/discharge.");
+                lines.add("Charges from surplus, covers shortfalls,");
+                lines.add("and is an instant backup on a Transfer Switch.");
+            }
+            case TRANSFER_SWITCH -> {
+                lines.add("Link utility power (main) and a generator");
+                lines.add("(backup) into it, then link it to a panel.");
+                lines.add("Switches to backup when the utility fails.");
+            }
+            case GAS_CAN -> {
+                lines.add("Fuel for Gas Generators.");
+                lines.add("~15 minutes at full load.");
+            }
+            case OIL_BARREL -> {
+                lines.add("Fuel for Oil Generators.");
+                lines.add("~20 minutes at full load.");
             }
             case UTILITY_POLE -> {
                 lines.add("Carries overhead cable above the ground.");

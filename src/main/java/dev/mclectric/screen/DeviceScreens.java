@@ -93,6 +93,109 @@ public final class DeviceScreens {
         return s;
     }
 
+    // ---- transfer switch -------------------------------------------------------------------
+
+    public static Screen transferSwitch(Node ts, NodeReport r) {
+        Screen s = Screen.titled("Transfer Sw", "ATS");
+        if (ts.burnt()) {
+            return s.tone(Screen.Tone.FAULT).big("DEAD", NamedTextColor.RED)
+                    .line("Burnt out", NamedTextColor.RED).line("Break and replace", DIM);
+        }
+        boolean mainLive = r.mainVoltage > 0, backupLive = r.backupVoltage > 0;
+        if (ts.onBackup()) {
+            s.tone(new Screen.Tone(0x9A6400, "⚙")).big("GEN", NamedTextColor.GOLD);
+        } else if (mainLive) {
+            s.tone(Screen.Tone.LIVE).big("MAIN", NamedTextColor.GREEN);
+        } else {
+            s.tone(Screen.Tone.ALERT).big("OUT", NamedTextColor.RED);
+        }
+        s.line(Component.text("Utility ", DIM).append(mainLive
+                ? Component.text(Simulator.fmtV(r.mainVoltage), NamedTextColor.GREEN)
+                : Component.text("out", NamedTextColor.RED)));
+        s.line(Component.text("Backup ", DIM).append(backupLive
+                ? Component.text(Simulator.fmtV(r.backupVoltage), NamedTextColor.GREEN)
+                : Component.text(mainLive ? "standby" : "starting…", NamedTextColor.GRAY)));
+        s.line(String.format(Locale.ROOT, "Load %.1fA", r.voltage > 0 ? r.watts / r.voltage : 0), DIM);
+        return s;
+    }
+
+    // ---- fuelled generator -----------------------------------------------------------------
+
+    public static Screen fuelGenerator(Node n, NodeReport r, dev.mclectric.core.generation.FuelGenerator fg,
+                                       boolean starting) {
+        var gs = n.generator();
+        String title = switch (fg.id()) {
+            case "coal" -> "Coal Plant";
+            case "oil" -> "Oil Gen";
+            default -> "Gas Gen";
+        };
+        Screen s = Screen.titled(title, Simulator.fmtV(gs.outputVoltage()));
+        double fuelFrac = fg.tankUnits() <= 0 ? 0 : gs.fuel() / fg.tankUnits();
+        if (n.burnt()) {
+            return s.tone(Screen.Tone.FAULT).big("DEAD", NamedTextColor.RED)
+                    .line("Burnt out", NamedTextColor.RED).line("Break and replace", DIM);
+        }
+        if (gs.running()) {
+            s.tone(Screen.Tone.LIVE).big(kw(r.deliveredWatts), NamedTextColor.WHITE)
+                    .line("Running · " + gs.mode(), NamedTextColor.GREEN);
+        } else if (starting) {
+            s.tone(Screen.Tone.ALERT).big("START", NamedTextColor.GOLD).line("Warming up…", NamedTextColor.GOLD);
+        } else if (gs.fuel() <= 0) {
+            s.tone(Screen.Tone.FAULT).big("EMPTY", NamedTextColor.RED).line("Out of fuel", NamedTextColor.RED);
+        } else {
+            s.tone(Screen.Tone.IDLE).big("OFF", NamedTextColor.GRAY)
+                    .line(GeneratorStateWords.mode(gs.mode()), DIM);
+        }
+        s.line(Component.text("Fuel ", DIM).append(Screen.bar(fuelFrac, 8,
+                fuelFrac < 0.2 ? NamedTextColor.RED : fuelFrac < 0.5 ? NamedTextColor.YELLOW : NamedTextColor.GREEN)));
+        if (gs.running()) {
+            double mins = fg.minutesLeft(gs.fuel(), r.deliveredWatts);
+            s.line(Double.isFinite(mins) ? String.format(Locale.ROOT, "%.0f min left", mins) : "", DIM);
+        } else {
+            s.line("Rated " + kw(fg.ratedWatts()), DIM);
+        }
+        return s;
+    }
+
+    // ---- grid battery ----------------------------------------------------------------------
+
+    public static Screen battery(Node n, NodeReport r, dev.mclectric.core.generation.BatteryStorage bat) {
+        var gs = n.generator();
+        Screen s = Screen.titled("Battery", gs.mode());
+        double frac = bat.capacityKwh() <= 0 ? 0 : gs.storedKwh() / bat.capacityKwh();
+        if (n.burnt()) {
+            return s.tone(Screen.Tone.FAULT).big("DEAD", NamedTextColor.RED)
+                    .line("Burnt out", NamedTextColor.RED).line("Break and replace", DIM);
+        }
+        double w = r.deliveredWatts;
+        if (w > 1) {
+            s.tone(new Screen.Tone(0xA8521C, "▼")).line("Discharging " + kw(w), NamedTextColor.GOLD);
+        } else if (w < -1) {
+            s.tone(new Screen.Tone(0x1F5F9F, "▲")).line("Charging " + kw(-w), NamedTextColor.AQUA);
+        } else {
+            s.tone(Screen.Tone.IDLE).line(frac >= 0.999 ? "Full · standby" : "Idle", DIM);
+        }
+        s.big(Math.round(frac * 100) + "%", frac < 0.15 ? NamedTextColor.RED : NamedTextColor.WHITE);
+        s.line(Screen.bar(frac, 10, frac < 0.15 ? NamedTextColor.RED : frac < 0.5 ? NamedTextColor.YELLOW : NamedTextColor.GREEN));
+        s.line(String.format(Locale.ROOT, "%.1f / %.0f kWh", gs.storedKwh(), bat.capacityKwh()), DIM);
+        return s;
+    }
+
+    private static String kw(double watts) {
+        return watts >= 1000 ? String.format(Locale.ROOT, "%.1fkW", watts / 1000) : Math.round(watts) + "W";
+    }
+
+    /** Wording for generator modes on screens. */
+    private static final class GeneratorStateWords {
+        static String mode(String mode) {
+            return switch (mode) {
+                case "AUTO" -> "Auto · standby";
+                case "ON" -> "Manual on";
+                default -> "Switched off";
+            };
+        }
+    }
+
     private static TextColor loadColor(double load) {
         return load < 0.8 ? NamedTextColor.GREEN : load <= 1.0 ? NamedTextColor.YELLOW : NamedTextColor.RED;
     }

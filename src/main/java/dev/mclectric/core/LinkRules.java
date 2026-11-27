@@ -7,29 +7,39 @@ import java.util.Set;
 
 /**
  * Which connections are legal, enforcing Grid -> Transformer -> Panel -> Circuit -> Switch -> Light.
- * Poles may appear anywhere on either side of a transformer.
+ * Poles may appear anywhere on either side of a transformer. A transfer switch sits between the
+ * service (main input) / a generator (backup input) and a panel.
  */
 public final class LinkRules {
 
     private static final Map<NodeType, Set<NodeType>> ALLOWED = new EnumMap<>(NodeType.class);
 
     static {
-        ALLOWED.put(NodeType.GENERATOR, EnumSet.of(NodeType.POLE, NodeType.TRANSFORMER));
-        ALLOWED.put(NodeType.POLE, EnumSet.of(NodeType.POLE, NodeType.TRANSFORMER, NodeType.PANEL));
-        ALLOWED.put(NodeType.TRANSFORMER, EnumSet.of(NodeType.POLE, NodeType.TRANSFORMER, NodeType.PANEL));
+        ALLOWED.put(NodeType.GENERATOR, EnumSet.of(NodeType.POLE, NodeType.TRANSFORMER, NodeType.TRANSFER_SWITCH));
+        ALLOWED.put(NodeType.POLE, EnumSet.of(NodeType.POLE, NodeType.TRANSFORMER, NodeType.TRANSFER_SWITCH, NodeType.PANEL));
+        ALLOWED.put(NodeType.TRANSFORMER, EnumSet.of(NodeType.POLE, NodeType.TRANSFORMER, NodeType.TRANSFER_SWITCH, NodeType.PANEL));
+        ALLOWED.put(NodeType.TRANSFER_SWITCH, EnumSet.of(NodeType.PANEL));
         ALLOWED.put(NodeType.PANEL, EnumSet.of(NodeType.SWITCH, NodeType.LIGHT));
         ALLOWED.put(NodeType.SWITCH, EnumSet.of(NodeType.LIGHT));
         ALLOWED.put(NodeType.LIGHT, EnumSet.noneOf(NodeType.class));
     }
 
-    /** Node types that may only have a single upstream feed. */
+    /**
+     * Node types that may only have a single upstream feed. (Transformers may take several: all
+     * feeds join the same primary bus, e.g. a row of solar panels into one step-up.)
+     */
     private static final Set<NodeType> SINGLE_FEED =
-            EnumSet.of(NodeType.TRANSFORMER, NodeType.PANEL, NodeType.SWITCH, NodeType.LIGHT);
+            EnumSet.of(NodeType.PANEL, NodeType.SWITCH, NodeType.LIGHT);
 
     private LinkRules() { }
 
     public static boolean pairAllowed(NodeType upstream, NodeType downstream) {
         return ALLOWED.getOrDefault(upstream, Set.of()).contains(downstream);
+    }
+
+    /** Which transfer-switch input a feed from {@code up} lands on: generators are the backup. */
+    public static int transferInputFor(Node up) {
+        return up.type() == NodeType.GENERATOR ? NodeType.INPUT_BACKUP : NodeType.INPUT_MAIN;
     }
 
     /**
@@ -49,6 +59,15 @@ public final class LinkRules {
             if (circuit < 0 || circuit >= p.slotCount()) return "Select a circuit in the panel first.";
             if (p.circuit(circuit) == null) return "Install a breaker in circuit " + (circuit + 1) + " first.";
         }
+        if (down.type() == NodeType.TRANSFER_SWITCH) {
+            int input = transferInputFor(up);
+            for (Link l : graph.upstreamOf(down.id())) {
+                if (l.circuit() == input) {
+                    return "That transfer switch's " + (input == NodeType.INPUT_BACKUP ? "generator (backup)" : "main")
+                            + " input is already connected.";
+                }
+            }
+        }
         if (SINGLE_FEED.contains(down.type()) && !graph.upstreamOf(down.id()).isEmpty()) {
             return "That " + pretty(down.type()) + " is already fed from another source.";
         }
@@ -60,6 +79,7 @@ public final class LinkRules {
             case GENERATOR -> "generator";
             case POLE -> "pole";
             case TRANSFORMER -> "transformer";
+            case TRANSFER_SWITCH -> "transfer switch";
             case PANEL -> "panel";
             case SWITCH -> "switch";
             case LIGHT -> "light";

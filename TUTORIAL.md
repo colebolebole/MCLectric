@@ -20,7 +20,7 @@ This guide goes from an empty server to a lit house: you install the plugin, gat
    ```
    [MCLectric] MCLectric enabled - grid simulation running.
    ```
-4. The plugin creates `plugins/MCLectric/config.yml`; Part 7 covers it. Grids are saved in `plugins/MCLectric/networks/<world>.json`.
+4. The plugin creates `plugins/MCLectric/config.yml`; Part 8 covers it. Grids are saved in `plugins/MCLectric/networks/<world>.json`.
 
 ### Permissions
 | Permission | Default | Allows |
@@ -41,25 +41,33 @@ The jar appears in `build\libs\`.
 
 ## Part 2 — Getting the parts
 
-### Admins: give yourself everything
+### Fastest: starter kits
+Type `/mcl kits` for a clickable list. Each kit holds **everything for one kind of grid**, and its build steps are printed in chat when you receive it.
+
+| Kit | What it builds |
+|---|---|
+| `starter` | A complete small grid: solar + wind powering one house (**start here**) |
+| `home` | Wire a house to an existing 7.2 kV neighbourhood line |
+| `solar` | Solar farm with a battery for the night |
+| `wind` | Wind farm on high ground |
+| `neighborhood` | Substation + distribution poles for several houses |
+| `transmission` | Long-range 138 kV line from a plant to a town |
+| `backup` | Gas generator + automatic transfer switch for a house |
+| `battery` | Grid batteries |
+| `coal` | 150 kW coal power plant on a transmission line |
+| `oil` | 25 kW oil (diesel) generator |
+
 ```
-/mcl items                                  list every item id
-/mcl give @s linking_tool
-/mcl give @s solar_panel 4
-/mcl give @s wind_turbine
-/mcl give @s utility_pole 8
-/mcl give @s transformer_step_up
-/mcl give @s transformer_step_down_120
-/mcl give @s panel_120
-/mcl give @s main_breaker_100
-/mcl give @s breaker_15 2
-/mcl give @s switch_120
-/mcl give @s lamp_120 6
-/mcl give @s cable_overhead 64
-/mcl give @s cable_underground 32
-/mcl give @s cable_high_voltage 64
-/mcl give @s transformer_transmission_up
-/mcl give @s transformer_substation
+/mcl kit starter             get the starter kit (admins)
+/mcl kit backup @a           give everyone the backup kit
+/mcl guide starter           just the build steps (anyone)
+```
+
+### Single items
+```
+/mcl items                   clickable list of every item
+/mcl get solar_panel 8       give yourself items
+/mcl give Steve gas_can 16   give someone else items
 ```
 
 ### Survival: crafting recipes
@@ -88,6 +96,13 @@ Every recipe is shaped. Letters: **I** iron ingot, **C** copper ingot, **G** gla
 | Underground Cable | `WCW` | 4 |
 | High-Voltage Cable | `III` / `CCC` / `III` | 8 |
 | Lineman's Linking Tool | ` IC` / ` SI` / `S  ` | 1 |
+| Gas Generator | `III` / `I▣I` / `CRC` (▣ = furnace) | 1 |
+| Oil Generator | `III` / `I▣I` / `IXI` (▣ = blast furnace) | 1 |
+| Coal Power Plant | `KKK` / `K▣K` / `KXK` (K = bricks, ▣ = furnace) | 1 |
+| Grid Battery | `ICI` / `XXX` / `ICI` | 1 |
+| Automatic Transfer Switch | `ILI` / `CRC` / `III` (L = lever) | 1 |
+| Gas Can | ` I ` / `I●I` / `III` (● = coal) | 2 |
+| Oil Barrel | `I▤I` / `I▤I` / `III` (▤ = dried kelp block) | 1 |
 
 > MCLectric items can't be used as ingredients in vanilla recipes, so a panel can't be crafted back into iron.
 
@@ -112,14 +127,16 @@ Why step up at all? Every cable wastes power as heat. Higher voltage carries the
 
 | From | Can feed |
 |---|---|
-| Generator | Pole, Transformer |
-| Pole | Pole, Transformer, Panel |
-| Transformer | Pole, Transformer, Panel |
+| Generator (any kind, incl. batteries) | Pole, Transformer, Transfer Switch (backup input) |
+| Pole | Pole, Transformer, Transfer Switch (main input), Panel |
+| Transformer | Pole, Transformer, Transfer Switch (main input), Panel |
+| Transfer Switch | Panel |
 | Panel (one circuit) | Switch, Lamp |
 | Switch | Lamp |
 
-- Transformers, panels, switches and lamps each accept **one** feed only.
-- A panel **must** be fed through a transformer. A panel wired straight to a generator won't turn on.
+- **Feeds:** panels, switches and lamps each accept **one** feed only. Transformers accept several, so a row of solar panels can all go into one step-up.
+- **Transfer switches:** they have two inputs. A generator lands on the **backup** input; anything else lands on the **main** input.
+- **Panels:** a panel **must** be fed through a transformer (or a transfer switch). A panel wired straight to a generator won't turn on.
 
 ---
 
@@ -131,7 +148,7 @@ The example uses one solar panel, a short power line and a single-room house wit
 1. Place a **Solar Panel** in an open spot. It needs clear sky directly above.
 2. Right-click it to open its window. Check that the output voltage is **230V** (the default; the selected button glows). This window also shows live output. A solar panel peaks at 400 W at noon and produces nothing at night.
 
-> **Tip:** Wind Turbines (lightning-rod blocks) give up to 2.5 kW, work at night, and are much stronger high up with open space around them. Mix both kinds for steady power. Every generator on the same line must use the **same** voltage (see Part 6).
+> **Tip:** Wind Turbines (lightning-rod blocks) give up to 2.5 kW, work at night, and are much stronger high up with open space around them. Mix both kinds for steady power. Every generator on the same line must use the **same** voltage (see Part 7).
 
 ### Step 2 — Place the step-up transformer
 Place a **Step-Up Transformer (230V → 7.2kV)** within a few blocks of the solar panel. It comes pre-set, so no configuration is needed.
@@ -178,7 +195,7 @@ Controls in the panel window:
 Place a **Light Switch (120V)** (lever) by the door and three **Redstone Lamps (120V)** on the ceiling.
 
 ### Step 7 — Wire it up with the Linking Tool
-Hold the **Lineman's Linking Tool** in your main hand and **cable in your off hand**. Swap the off-hand item with the `F` key.
+Hold the **Lineman's Linking Tool** in your main hand and keep **cable in your inventory**. The tool picks the right kind by itself: **High-Voltage Cable** for transmission voltages, otherwise **Overhead Cable** (then Underground). To force a particular cable, hold it in your off hand.
 
 How the tool works:
 - **Right-click the upstream part first, then the downstream part.** Right-clicking the selected part again cancels the selection.
@@ -187,7 +204,7 @@ How the tool works:
 
 Make these connections in order:
 
-| # | Click first (upstream) | Then (downstream) | Off-hand cable |
+| # | Click first (upstream) | Then (downstream) | Cable used |
 |---|---|---|---|
 | 1 | Solar Panel | Step-Up Transformer | Overhead |
 | 2 | Step-Up Transformer | Pole 1 | Overhead |
@@ -250,7 +267,7 @@ Part 4 used **distribution** lines, the neighbourhood network on short poles at 
 ### Build it
 1. **Power plant.** Wire your generators into a **Transmission Step-Up (230V → 138kV)**. Every generator must be set to **230V**.
 2. **Towers.** Build tall towers (iron bars, walls or fences look great) and top each with a **Utility Pole Insulator**. Space them up to **64 blocks** apart with clear line of sight between the tops.
-3. **String the line.** With **High-Voltage Cable** in your off hand, link step-up → tower → tower → … → **Substation Transformer (138kV → 7.2kV)**.
+3. **String the line.** With **High-Voltage Cable** in your inventory (the tool picks it automatically for 138 kV), link step-up → tower → tower → … → **Substation Transformer (138kV → 7.2kV)**.
 4. **Neighbourhood.** From the substation, switch to **Overhead Cable** and continue exactly as in Part 4: poles → step-down transformer (7.2kV → 120V) → panel.
 
 ### Why bother?
@@ -265,11 +282,72 @@ Example: 50 kW over 640 blocks of line.
 
 Transmission lines also span twice as far, so you need half the towers.
 
-> Don't run Overhead Cable off a 138 kV line. The linking tool refuses, and if the voltage changes later the cable **flashes over** and is destroyed (see Part 6).
+> Don't run Overhead Cable off a 138 kV line. The linking tool refuses, and if the voltage changes later the cable **flashes over** and is destroyed (see Part 7).
 
 ---
 
-## Part 6 — When things go wrong (on purpose or not)
+## Part 6 — Fuel generators, batteries and backup power
+
+### Fuel generators
+Unlike sun and wind, these run whenever you want, as long as you keep them fuelled.
+
+| | Gas Generator | Oil Generator | Coal Power Plant |
+|---|---|---|---|
+| Block | smoker | blast furnace | furnace |
+| Output | 8 kW | 25 kW | 150 kW |
+| Fuel | Gas Can | Oil Barrel | coal / charcoal (coal block = 9) |
+| One fuel item lasts (full load) | 15 min | 20 min | 1 min |
+| Tank | 8 cans | 16 barrels | 128 coal |
+| Start-up time | 3 s | 8 s | 30 s |
+| Default output | 120 V | 230 V | 230 V |
+
+Right-click a generator to open its window:
+- **Fuel gauge:** click it with fuel on your cursor, shift-click fuel in your inventory, or press **Refuel from inventory**.
+- **Mode:**
+  - **AUTO** starts the generator when a transfer switch loses utility power.
+  - **ON** runs it all the time.
+  - **OFF** never runs it.
+- **Output voltage:** 120 V or 230 V.
+
+Its front shows a live screen with output, fuel bar and minutes left. Running generators light up and smoke. **Hoppers** pointed into a generator feed its fuel tank, so a coal plant can run off a chest of coal. Fuel use follows the load: an idle engine still burns 30–40 % of full-load fuel.
+
+### Grid batteries
+A **Grid Battery** (lodestone) stores 50 kWh and charges or discharges at up to 10 kW. It works like real grid storage:
+- When generation exceeds demand, the surplus **charges** the battery.
+- When demand exceeds generation, the battery **discharges** to cover the gap before anything browns out.
+- Modes:
+  - **AUTO** is the normal behaviour above.
+  - **CHARGE** charges only, holding a full reserve for emergencies.
+  - **OFF** disconnects it.
+
+Wire batteries like any generator: battery → pole or step-up → grid. The `solar` kit pairs eight solar panels with a battery, so the lights stay on at night.
+
+### Automatic Transfer Switch: backup power for a house
+A transfer switch (a dark sign) sits between a house's power and its panel:
+
+```
+ step-down (utility) ──► MAIN input   ┐
+                                      ├─ Transfer Switch ──► Panel
+ gas generator ──────► BACKUP input   ┘
+```
+
+How it behaves:
+1. **Normally** the house runs on the MAIN (utility) input. The screen shows a green `MAIN`.
+2. **Utility fails:** the switch tells the generator to start (it must be on **AUTO** and have fuel). After the warm-up it **transfers** the house to BACKUP, with a clunk, and the screen turns amber `GEN`.
+3. **Utility returns:** it transfers back to MAIN, and the generator shuts down after a short cool-down.
+
+To set it up (or use `/mcl kit backup`, which prints these steps):
+1. With the linking tool in **DISCONNECT** mode, unlink step-down → panel.
+2. Place the transfer switch near the panel.
+3. In **CONNECT** mode, link step-down → transfer switch. This feed lands on the **main** input.
+4. Link gas generator → transfer switch. Generators always land on the **backup** input.
+5. Link transfer switch → panel, then refuel the generator.
+
+> **Battery backup:** link a Grid Battery (set to 120 V) to the backup input instead. It's live instantly, so the switch transfers with no start-up delay, but it only recharges when the utility side can reach it.
+
+---
+
+## Part 7 — When things go wrong (on purpose or not)
 
 MCLectric behaves like real wiring: mistakes can destroy equipment.
 
@@ -324,7 +402,7 @@ Wiring transformers in a circle (A → B → A) is a fault, and that section shu
 
 ---
 
-## Part 7 — Configuration
+## Part 8 — Configuration
 
 Edit `plugins/MCLectric/config.yml`, then run `/mcl reload`. Item materials and recipes need a full restart.
 
@@ -354,7 +432,7 @@ Edit `plugins/MCLectric/config.yml`, then run `/mcl reload`. Item materials and 
 
 ---
 
-## Part 8 — Troubleshooting
+## Part 9 — Troubleshooting
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
@@ -367,7 +445,7 @@ Edit `plugins/MCLectric/config.yml`, then run `/mcl reload`. Item materials and 
 | **"Power line destroyed: … flashed over"** | A line's voltage rose above its cable's rating | Re-run that span with High-Voltage Cable |
 | **"Underground cable must run through solid ground"** | Route is mostly air | Bury the endpoints deeper or use overhead cable |
 | **"Too far"** | Span limit exceeded | Add a pole in between |
-| **"Hold Overhead or Underground Cable in your off hand"** | No cable in off hand | Put cable in the off hand (`F` key) |
+| **"You have no cable"** / **"You need High-Voltage Cable"** | No suitable cable in your inventory | Craft cable or use `/mcl kit` |
 | **"That … is already fed from another source"** | Transformers, panels, switches and lamps take one feed | Disconnect the old feed first |
 | **"Select a circuit in the panel first" / "Install a breaker…"** | Linking from a panel without picking an installed circuit | Install a breaker, then pick that slot in the circuit picker |
 | Breaker keeps tripping | Too many lamps on the circuit | Split lamps across circuits or use a bigger breaker |
@@ -401,8 +479,13 @@ Edit `plugins/MCLectric/config.yml`, then run `/mcl reload`. Item materials and 
 
 | Command | Who | Does |
 |---|---|---|
-| `/mcl items` | anyone | List item ids |
+| `/mcl` | anyone | Clickable help |
+| `/mcl kits` | anyone | List the starter kits |
+| `/mcl guide <kit>` | anyone | Step-by-step build instructions |
+| `/mcl items` | anyone | Clickable list of item ids |
 | `/mcl inspect` | anyone | Readout of the component you're looking at |
-| `/mcl give <player> <item> [amount]` | admin | Give items |
+| `/mcl kit <kit> [players]` | admin | Hand out a kit (with its build steps) |
+| `/mcl get <item> [amount]` | admin | Give yourself items |
+| `/mcl give <players> <item> [amount]` | admin | Give items to players |
 | `/mcl debug` | admin | World grid statistics and recent events |
 | `/mcl reload` | admin | Re-read `config.yml` |

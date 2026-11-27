@@ -25,6 +25,32 @@ generators:
     cut-in-speed: 3
     rated-speed: 12
     cut-out-speed: 25
+  # Fuelled generators. Fuel is counted in items: one Gas Can, one Oil Barrel, one coal
+  # (charcoal = 1, coal block = 9). minutes-per-fuel is how long one item lasts at full load;
+  # a running engine never burns less than idle-burn of that rate.
+  gas:
+    rated-watts: 8000
+    minutes-per-fuel: 15
+    tank-size: 8
+    warmup-seconds: 3
+    idle-burn: 0.3
+  oil:
+    rated-watts: 25000
+    minutes-per-fuel: 20
+    tank-size: 16
+    warmup-seconds: 8
+    idle-burn: 0.3
+  coal:
+    rated-watts: 150000
+    minutes-per-fuel: 1
+    tank-size: 128
+    warmup-seconds: 30
+    idle-burn: 0.4
+  battery:
+    capacity-kwh: 50
+    rate-watts: 10000
+    # one-way efficiency (charging and discharging each lose this much)
+    efficiency: 0.95
 
 cables:
   # Neighbourhood distribution line.

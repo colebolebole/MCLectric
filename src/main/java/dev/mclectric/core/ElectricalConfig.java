@@ -38,6 +38,14 @@ public final class ElectricalConfig {
     public double transformerHeatConstant = 60.0;
     public double transformerCoolTime = 60.0;
 
+    /** Grid battery: usable capacity (kWh), max charge/discharge power (W), and one-way efficiency. */
+    public double batteryCapacityKwh = 50.0;
+    public double batteryRateWatts = 10_000.0;
+    public double batteryEfficiency = 0.95;
+
+    /** Transfer switches are rated for both home voltages. */
+    public double transferSwitchRatedVoltage = 240.0;
+
     public int panelSlots = 12;
     public double lightWatts = 60.0;
 

@@ -86,8 +86,8 @@ public final class BlockListener implements Listener {
         Block block = e.getBlockPlaced();
         if (s.network.nodeAt(block).isPresent()) return;
         Node placed = s.network.placeNode(block, id.get());
-        // Transformers have no front of their own: their screen faces whoever placed them.
-        if (placed.type() == NodeType.TRANSFORMER) {
+        // Transformers and batteries have no front of their own: their screen faces whoever placed them.
+        if (placed.type() == NodeType.TRANSFORMER || id.get() == McItem.GRID_BATTERY) {
             placed.setFacing(e.getPlayer().getFacing().getOppositeFace().name());
         }
         e.getPlayer().sendActionBar(msg("Placed " + id.get().displayName(), NamedTextColor.GREEN));
@@ -173,8 +173,11 @@ public final class BlockListener implements Listener {
         if (s.network.nodeAt(e.getBlock()).isPresent()) e.setCancelled(true);
     }
 
+    /** Any MCLectric device that is placed as a sign (panels, transfer switches). */
     private boolean isPanelItem(ItemStack stack) {
-        return s.items.identify(stack).map(i -> i.nodeType() == NodeType.PANEL).orElse(false);
+        return s.items.identify(stack)
+                .map(i -> i.placeable() && org.bukkit.Tag.ALL_SIGNS.isTagged(s.items.material(i)))
+                .orElse(false);
     }
 
     // =====================================================================================
@@ -216,6 +219,9 @@ public final class BlockListener implements Listener {
                 clicked.getWorld().playSound(center(clicked), Sound.BLOCK_LEVER_CLICK, 1f, on ? 0.9f : 0.6f);
             }
             case PANEL -> s.gui.openPanel(p, node);
+            case TRANSFER_SWITCH -> {
+                for (Component line : s.gui.describe(node)) p.sendMessage(line);
+            }
             case TRANSFORMER -> s.gui.openTransformer(p, node);
             case GENERATOR -> s.gui.openGenerator(p, node);
             default -> { }

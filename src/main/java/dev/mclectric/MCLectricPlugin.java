@@ -54,6 +54,7 @@ public final class MCLectricPlugin extends JavaPlugin {
         pm.registerEvents(new RedstoneListener(services), this);
         pm.registerEvents(new LinkingToolListener(services), this);
         pm.registerEvents(new WeatherListener(services), this);
+        pm.registerEvents(new dev.mclectric.listener.FuelListener(services), this);
 
         if (getConfig().getBoolean("recipes.enabled", true)) new RecipeRegistry(services).registerAll();
         McCommands.register(services);

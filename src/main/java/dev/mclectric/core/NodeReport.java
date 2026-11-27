@@ -28,6 +28,17 @@ public final class NodeReport {
     /** Transformer throughput (kVA). */
     public double loadKva;
 
+    // transfer switch extras
+    /** Voltage on the utility (main) input and on the generator (backup) input. */
+    public double mainVoltage;
+    public double backupVoltage;
+    /** True while the switch is connected to the backup source. */
+    public boolean onBackup;
+
+    // battery extras: deliveredWatts is negative while charging
+    /** State of charge, 0..1. */
+    public double chargeFraction;
+
     // panel extras
     public final List<CircuitReport> circuits = new ArrayList<>();
 

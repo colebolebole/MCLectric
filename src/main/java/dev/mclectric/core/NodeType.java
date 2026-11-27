@@ -5,12 +5,17 @@ package dev.mclectric.core;
  * {@link PanelState} slot and each slot is one circuit.
  */
 public enum NodeType {
-    /** Any power source (solar, wind, future types) - see {@link GeneratorState#typeId()}. */
+    /** Any power source (solar, wind, gas, battery, future types) - see {@link GeneratorState#typeId()}. */
     GENERATOR,
     /** Utility pole insulator / junction. Joins line segments; carries any voltage. */
     POLE,
     /** Step-up or step-down transformer with a primary and secondary side. */
     TRANSFORMER,
+    /**
+     * Automatic transfer switch: two inputs (utility MAIN and generator BACKUP), one output to a panel.
+     * Links into it use {@link Link#circuit()} = {@link #INPUT_MAIN} or {@link #INPUT_BACKUP}.
+     */
+    TRANSFER_SWITCH,
     /** Home electrical panel holding a main breaker and branch circuit breakers. */
     PANEL,
     /** Light switch between a circuit and its lights. */
@@ -18,8 +23,11 @@ public enum NodeType {
     /** Powered light (Redstone Lamp). */
     LIGHT;
 
+    public static final int INPUT_MAIN = 0;
+    public static final int INPUT_BACKUP = 1;
+
     /** Node types that take part in a "bus" (the part of the grid above the panels). */
     public boolean isBusMember() {
-        return this == GENERATOR || this == POLE || this == TRANSFORMER || this == PANEL;
+        return this == GENERATOR || this == POLE || this == TRANSFORMER || this == TRANSFER_SWITCH || this == PANEL;
     }
 }

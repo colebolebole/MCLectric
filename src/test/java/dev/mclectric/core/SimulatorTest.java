@@ -73,6 +73,7 @@ class SimulatorTest {
     private Link link(Node a, Node b, int circuit, CableType cable) {
         String err = LinkRules.validate(g, a, b, circuit);
         assertNull(err, err);
+        if (b.type() == NodeType.TRANSFER_SWITCH) circuit = LinkRules.transferInputFor(a);
         Link l = Link.create(a, b, circuit, cable);
         g.addLink(l);
         return l;
@@ -434,6 +435,162 @@ class SimulatorTest {
         link(p1, p2, -1, CableType.UNDERGROUND);
         link(p2, p3, -1, CableType.HIGH_VOLTAGE);
         assertTrue(solve().events().stream().noneMatch(e -> e.type() == SimEvent.Type.LINE_FAULT));
+    }
+
+    // ---- backup power ------------------------------------------------------------------
+
+    /** Utility feed into a transfer switch: gen -> 230/7200 -> pole -> 7200/120 -> ATS. */
+    private Node utilityInto(Node ats, double watts) {
+        Node gen = gen(230, watts);
+        Node t1 = transformer(230, 7200);
+        Node pole = add(Node.pole(key(10)));
+        Node t2 = transformer(7200, 120);
+        link(gen, t1);
+        link(t1, pole);
+        link(pole, t2);
+        link(t2, ats);
+        return gen;
+    }
+
+    @Test
+    void transferSwitchStartsGeneratorAndTransfersOnOutage() {
+        Node ats = add(Node.transferSwitch(key(2), 240));
+        Node utility = utilityInto(ats, 50_000);
+        Node backup = add(Node.generator(key(3), "gas", 120));
+        avail.put(backup.id(), 0.0); // engine not running yet
+        link(backup, ats);
+        Node panel = panel(120, 100, 15);
+        link(ats, panel);
+        Node l = lamp(120, 60);
+        link(panel, l, 0, CableType.UNDERGROUND);
+
+        SimulationResult r = solve();
+        assertEquals(NodeStatus.POWERED, r.node(l.id()).status, "on utility power");
+        assertFalse(ats.onBackup());
+        assertTrue(r.startRequests().isEmpty());
+
+        avail.put(utility.id(), 0.0); // utility outage
+        r = solve();
+        assertEquals(NodeStatus.UNPOWERED, r.node(l.id()).status);
+        assertTrue(r.startRequests().contains(backup.id()), "asks the generator to start");
+        assertFalse(ats.onBackup(), "waits for the generator to come up");
+
+        avail.put(backup.id(), 8000.0); // generator running
+        r = solve();
+        assertTrue(ats.onBackup());
+        assertTrue(r.resolveSoon());
+        assertTrue(r.events().stream().anyMatch(e -> e.type() == SimEvent.Type.TRANSFER && e.value() == 1));
+        r = solve();
+        assertEquals(NodeStatus.POWERED, r.node(l.id()).status, "on generator power");
+        assertEquals(120, r.node(l.id()).voltage, 0.5);
+        assertTrue(r.node(backup.id()).deliveredWatts > 50);
+
+        avail.put(utility.id(), 50_000.0); // utility restored
+        r = solve();
+        assertFalse(ats.onBackup(), "returns to main");
+        assertTrue(r.startRequests().isEmpty(), "generator may stop");
+        r = solve();
+        assertEquals(NodeStatus.POWERED, r.node(l.id()).status);
+        assertEquals(0, r.node(backup.id()).deliveredWatts, 1e-9);
+    }
+
+    @Test
+    void transferSwitchPassesSurgeAndBurnsOnOvervoltage() {
+        Node ats = add(Node.transferSwitch(key(2), 240));
+        Node gen = gen(230, 10_000);
+        Node t = transformer(230, 7200); // mistake: 7.2kV straight into the switch
+        link(gen, t);
+        link(t, ats);
+        solve();
+        assertTrue(ats.burnt());
+    }
+
+    private Node battery(double volts, double kwh) {
+        Node b = add(Node.generator(key(3), "battery", volts));
+        b.generator().setStoredKwh(kwh);
+        avail.put(b.id(), kwh > 0 ? cfg.batteryRateWatts : 0.0);
+        return b;
+    }
+
+    @Test
+    void batteryCoversShortfallThenChargesFromSurplus() {
+        Node solar = gen(230, 100); // only 100W of sun
+        Node bat = battery(230, 10);
+        Node pole = add(Node.pole(key(5)));
+        Node t = transformer(230, 120);
+        Node panel = panel(120, 100, 15);
+        link(solar, pole);
+        link(bat, pole);
+        link(pole, t);
+        link(t, panel);
+        Node[] lamps = new Node[4];
+        for (int i = 0; i < 4; i++) {
+            lamps[i] = lamp(120, 60);
+            link(panel, lamps[i], 0, CableType.UNDERGROUND);
+        }
+
+        SimulationResult r = sim.solve(g, avail, 60);
+        for (Node l : lamps) assertEquals(NodeStatus.POWERED, r.node(l.id()).status, "battery fills the gap");
+        assertTrue(r.node(bat.id()).deliveredWatts > 100, "discharging");
+        assertEquals(100, r.node(solar.id()).deliveredWatts, 1e-6, "solar used first, fully");
+        assertTrue(bat.generator().storedKwh() < 10);
+
+        // Lights off: the sun's 100W now charges the battery.
+        for (Link lk : g.downstreamOf(panel.id())) g.removeLink(lk.id());
+        double before = bat.generator().storedKwh();
+        r = sim.solve(g, avail, 60);
+        assertTrue(r.node(bat.id()).deliveredWatts < 0, "charging");
+        assertTrue(bat.generator().storedKwh() > before);
+    }
+
+    @Test
+    void emptyBatteryCannotDischargeAndChargeModeHoldsReserve() {
+        Node solar = gen(230, 50);
+        Node bat = battery(230, 5);
+        bat.generator().setMode(GeneratorState.CHARGE);
+        avail.put(bat.id(), 0.0); // CHARGE mode never discharges
+        Node pole = add(Node.pole(key(5)));
+        Node t = transformer(230, 120);
+        Node panel = panel(120, 100, 15);
+        link(solar, pole);
+        link(bat, pole);
+        link(pole, t);
+        link(t, panel);
+        for (int i = 0; i < 4; i++) link(panel, lamp(120, 60), 0, CableType.UNDERGROUND);
+        SimulationResult r = solve();
+        assertEquals(0, r.node(bat.id()).deliveredWatts, 1e-9);
+        assertEquals(5, bat.generator().storedKwh(), 1e-9, "reserve held");
+    }
+
+    @Test
+    void batteryIsAnInstantBackupOnATransferSwitch() {
+        Node ats = add(Node.transferSwitch(key(2), 240));
+        Node utility = utilityInto(ats, 50_000);
+        Node bat = battery(120, 20);
+        link(bat, ats);
+        Node panel = panel(120, 100, 15);
+        link(ats, panel);
+        Node l = lamp(120, 60);
+        link(panel, l, 0, CableType.UNDERGROUND);
+        solve();
+        avail.put(utility.id(), 0.0);
+        SimulationResult r = solve();
+        assertTrue(ats.onBackup(), "battery is live, so the switch transfers at once");
+        r = solve();
+        assertEquals(NodeStatus.POWERED, r.node(l.id()).status);
+    }
+
+    @Test
+    void fuelGeneratorNeedsRunningEngineAndFuel() {
+        var gas = new dev.mclectric.core.generation.FuelGenerator("gas", "Gas", 8000, 15, 8, 3, 0.3);
+        Node n = Node.generator(key(1), "gas", 120);
+        assertEquals(0, gas.outputWatts(null, n), 1e-9);
+        n.generator().setRunning(true);
+        assertEquals(0, gas.outputWatts(null, n), 1e-9, "no fuel");
+        n.generator().setFuel(2);
+        assertEquals(8000, gas.outputWatts(null, n), 1e-9);
+        assertEquals(1.0, gas.burn(8000, 15 * 60), 1e-9, "one can per 15 min at full load");
+        assertEquals(0.3, gas.burn(0, 15 * 60), 1e-9, "idle burn");
     }
 
     @Test

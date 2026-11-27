@@ -193,13 +193,14 @@ public final class LinkingToolListener implements Listener {
             return;
         }
 
+        // Cable: whatever is in the off hand, otherwise the right kind from the inventory.
         McItem cableItem = cableInOffHand(p);
+        if (cableItem == null) cableItem = autoCable(p, up, clicked);
         if (cableItem == null) {
-            if (p.getGameMode() != GameMode.CREATIVE) {
-                error(p, "Hold Overhead, Underground or High-Voltage Cable in your off hand.");
-                return;
-            }
-            cableItem = McItem.CABLE_OVERHEAD;
+            error(p, lineVoltage(up) > s.config.cable(CableType.OVERHEAD).maxVoltage() * (1 + s.config.overvoltageTolerance)
+                    ? "You need High-Voltage Cable for this line."
+                    : "You have no cable - craft some Overhead Cable (or use /mcl kit).");
+            return;
         }
         CableType type = cableItem.cableType();
         ElectricalConfig.CableSpec spec = s.config.cable(type);
@@ -232,7 +233,8 @@ public final class LinkingToolListener implements Listener {
 
         // 2. route (grid-level only). The line into a panel is the house's service drop: like a
         //    real service entrance it goes through the wall, so it is not path-checked either.
-        boolean gridLevel = isGridLevel(up) && clicked.type() != NodeType.PANEL;
+        boolean gridLevel = isGridLevel(up) && clicked.type() != NodeType.PANEL
+                && clicked.type() != NodeType.TRANSFER_SWITCH;
         if (gridLevel) {
             String problem = checkRoute(up, clicked, type, distance);
             if (problem != null) {
@@ -246,9 +248,9 @@ public final class LinkingToolListener implements Listener {
         boolean survival = p.getGameMode() != GameMode.CREATIVE;
         PlayerInventory inv = p.getInventory();
         if (survival) {
-            int have = inv.getItemInOffHand().getAmount();
+            int have = countItem(inv, cableItem);
             if (have < cost) {
-                error(p, "Need " + cost + " " + cableItem.displayName() + " in your off hand (you have " + have + ").");
+                error(p, "Need " + cost + " " + cableItem.displayName() + " (you have " + have + ").");
                 return;
             }
         }
@@ -261,15 +263,13 @@ public final class LinkingToolListener implements Listener {
             return;
         }
 
-        if (survival) {
-            ItemStack off = inv.getItemInOffHand();
-            off.setAmount(off.getAmount() - cost);
-            inv.setItemInOffHand(off.getAmount() > 0 ? off : null);
-        }
+        if (survival) takeItem(inv, cableItem, cost);
         spark(up, clicked);
-        bar(p, "Connected " + LinkRules.pretty(up.type()) + " -> " + LinkRules.pretty(clicked.type())
-                + " (" + String.format(Locale.ROOT, "%.1f", out.link().length()) + " blocks, " + cost + " cable)",
-                NamedTextColor.GREEN);
+        String input = clicked.type() == NodeType.TRANSFER_SWITCH
+                ? (LinkRules.transferInputFor(up) == NodeType.INPUT_BACKUP ? " backup input" : " main input") : "";
+        bar(p, "Connected " + LinkRules.pretty(up.type()) + " -> " + LinkRules.pretty(clicked.type()) + input
+                + " (" + String.format(Locale.ROOT, "%.1f", out.link().length()) + " blocks, " + cost + " "
+                + cableItem.displayName() + ")", NamedTextColor.GREEN);
         ses.clearPending();
     }
 
@@ -389,6 +389,56 @@ public final class LinkingToolListener implements Listener {
     private McItem cableInOffHand(Player p) {
         Optional<McItem> m = s.items.identify(p.getInventory().getItemInOffHand());
         return m.isPresent() && m.get().cableType() != null ? m.get() : null;
+    }
+
+    /**
+     * Picks the cable for a link when nothing is in the off hand: High-Voltage for transmission
+     * voltages, otherwise Overhead, then Underground (and High-Voltage between grid parts). Survival
+     * players get the first kind they actually carry; creative players the first choice.
+     */
+    private McItem autoCable(Player p, Node up, Node down) {
+        double v = lineVoltage(up);
+        boolean transmission = v > s.config.cable(CableType.OVERHEAD).maxVoltage() * (1 + s.config.overvoltageTolerance);
+        java.util.List<McItem> order = new java.util.ArrayList<>();
+        if (transmission) {
+            order.add(McItem.CABLE_HIGH_VOLTAGE);
+        } else {
+            order.add(McItem.CABLE_OVERHEAD);
+            order.add(McItem.CABLE_UNDERGROUND);
+            if (isGridLevel(up) && isGridLevel(down)) order.add(McItem.CABLE_HIGH_VOLTAGE);
+        }
+        if (p.getGameMode() == GameMode.CREATIVE) return order.getFirst();
+        for (McItem m : order) if (countItem(p.getInventory(), m) > 0) return m;
+        return null;
+    }
+
+    private int countItem(PlayerInventory inv, McItem item) {
+        int n = 0;
+        for (ItemStack st : inv.getContents()) {
+            if (st != null && s.items.identify(st).filter(m -> m == item).isPresent()) n += st.getAmount();
+        }
+        return n;
+    }
+
+    /** Removes items, off hand first, then the rest of the inventory. */
+    private void takeItem(PlayerInventory inv, McItem item, int amount) {
+        int left = amount;
+        ItemStack off = inv.getItemInOffHand();
+        if (s.items.identify(off).filter(m -> m == item).isPresent()) {
+            int t = Math.min(left, off.getAmount());
+            off.setAmount(off.getAmount() - t);
+            inv.setItemInOffHand(off.getAmount() > 0 ? off : null);
+            left -= t;
+        }
+        ItemStack[] contents = inv.getStorageContents();
+        for (int i = 0; i < contents.length && left > 0; i++) {
+            ItemStack st = contents[i];
+            if (st == null || s.items.identify(st).filter(m -> m == item).isEmpty()) continue;
+            int t = Math.min(left, st.getAmount());
+            st.setAmount(st.getAmount() - t);
+            inv.setItem(i, st.getAmount() > 0 ? st : null);
+            left -= t;
+        }
     }
 
     /**

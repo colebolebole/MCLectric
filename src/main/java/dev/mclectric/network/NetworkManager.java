@@ -21,7 +21,13 @@ import dev.mclectric.storage.NetworkStore;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
+import dev.mclectric.core.GeneratorState;
+import dev.mclectric.core.generation.BatteryStorage;
+import dev.mclectric.core.generation.FuelGenerator;
+import dev.mclectric.generation.Fuels;
 import dev.mclectric.screen.DeviceScreens;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Sound;
 import dev.mclectric.screen.ScreenRenderer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -90,6 +96,11 @@ public final class NetworkManager implements Listener {
         boolean dirty = true;
         boolean unsaved;
         int lastSolveTick = -1;
+        /** Generators transfer switches asked to run in the last solve. */
+        Set<UUID> startRequests = Set.of();
+        /** Fuel generators warming up (tick the start began) or cooling down (tick the stop began). */
+        final Map<UUID, Integer> starting = new HashMap<>();
+        final Map<UUID, Integer> stopping = new HashMap<>();
 
         WorldState(GridGraph graph) { this.graph = graph; }
     }
@@ -235,7 +246,11 @@ public final class NetworkManager implements Listener {
         BlockKey k = key(block);
         double defaultGenV = cfg.generatorVoltages.isEmpty() ? 230 : cfg.generatorVoltages.getLast();
         Node node = switch (item) {
-            case SOLAR_PANEL, WIND_TURBINE -> Node.generator(k, item.generatorTypeId(), defaultGenV);
+            case SOLAR_PANEL, WIND_TURBINE, OIL_GENERATOR, COAL_GENERATOR, GRID_BATTERY ->
+                    Node.generator(k, item.generatorTypeId(), defaultGenV);
+            // A home standby generator matches the standard 120V house by default.
+            case GAS_GENERATOR -> Node.generator(k, item.generatorTypeId(), 120);
+            case TRANSFER_SWITCH -> Node.transferSwitch(k, cfg.transferSwitchRatedVoltage);
             case UTILITY_POLE -> Node.pole(k);
             case TRANSFORMER_STEP_UP -> Node.transformer(k, 230, 7200, cfg.transformerDefaultKva);
             case TRANSFORMER_STEP_DOWN_120 -> Node.transformer(k, 7200, 120, cfg.transformerDefaultKva);
@@ -247,6 +262,9 @@ public final class NetworkManager implements Listener {
             case LAMP_120, LAMP_230 -> Node.light(k, item.volts(), cfg.lightWatts);
             default -> throw new IllegalArgumentException(item + " is not placeable");
         };
+        // Fuelled generators come with a little fuel so they can be tried out straight away.
+        if (item == McItem.GAS_GENERATOR) node.generator().setFuel(2);
+        if (item == McItem.OIL_GENERATOR) node.generator().setFuel(1);
         WorldState ws = state(k.world());
         ws.graph.addNode(node);
         changed(ws);
@@ -275,7 +293,9 @@ public final class NetworkManager implements Listener {
         WorldState ws = state(up.key().world());
         String err = LinkRules.validate(ws.graph, up, down, circuit);
         if (err != null) return new LinkOutcome(null, err);
-        Link l = Link.create(up, down, up.type() == NodeType.PANEL ? circuit : -1, cable);
+        int slot = up.type() == NodeType.PANEL ? circuit
+                : down.type() == NodeType.TRANSFER_SWITCH ? LinkRules.transferInputFor(up) : -1;
+        Link l = Link.create(up, down, slot, cable);
         ws.graph.addLink(l);
         changed(ws);
         return new LinkOutcome(l, null);
@@ -318,6 +338,27 @@ public final class NetworkManager implements Listener {
     public void markDirty(String world) {
         WorldState ws = worlds.get(world);
         if (ws != null) changed(ws);
+    }
+
+    /**
+     * Adds fuel to a fuelled generator, up to its tank size.
+     *
+     * @return fuel units actually accepted
+     */
+    public double addFuel(Node gen, double units) {
+        if (gen.generator() == null || !(s.generators.get(gen.generator().typeId()) instanceof FuelGenerator fg)) return 0;
+        double room = Math.max(0, fg.tankUnits() - gen.generator().fuel());
+        double add = Math.min(room, units);
+        if (add <= 0) return 0;
+        gen.generator().setFuel(gen.generator().fuel() + add);
+        markDirty(gen.key().world());
+        return add;
+    }
+
+    /** True while a fuelled generator is in its warm-up period. */
+    public boolean isStarting(Node gen) {
+        WorldState ws = worlds.get(gen.key().world());
+        return ws != null && ws.starting.containsKey(gen.id());
     }
 
     /** Re-solves every world next tick (after config reload). */
@@ -382,6 +423,8 @@ public final class NetworkManager implements Listener {
         ws.lastSolveTick = now;
         ws.dirty = false;
 
+        controlEngines(world, ws, now);
+
         Map<UUID, Double> available = new HashMap<>();
         for (Node n : ws.graph.nodes()) {
             if (n.type() != NodeType.GENERATOR || n.burnt()) continue;
@@ -404,7 +447,10 @@ public final class NetworkManager implements Listener {
 
         SimulationResult result = simulator.solve(ws.graph, available, dt);
         ws.result = result;
+        ws.startRequests = result.startRequests();
+        if (result.resolveSoon()) ws.dirty = true;
         if (!result.events().isEmpty()) ws.unsaved = true;
+        burnFuel(world, ws, result, dt);
 
         for (Node n : ws.graph.nodes()) applyVisual(world, n, result.node(n.id()));
         for (SimEvent ev : result.events()) {
@@ -429,6 +475,79 @@ public final class NetworkManager implements Listener {
                 s.plugin.getLogger().log(Level.WARNING, "Solve listener failed: " + l.getClass().getSimpleName(), ex);
             }
         }
+    }
+
+    /**
+     * Starts and stops fuelled generators. A generator should run when it has fuel and is switched
+     * ON, or is on AUTO and a transfer switch asked for it. Starting takes the type's warm-up time;
+     * stopping waits a short cool-down so a flickering utility doesn't cycle the engine.
+     */
+    private void controlEngines(World world, WorldState ws, int now) {
+        for (Node n : ws.graph.nodes()) {
+            if (n.type() != NodeType.GENERATOR) continue;
+            if (!(s.generators.get(n.generator().typeId()) instanceof FuelGenerator fg)) continue;
+            GeneratorState gs = n.generator();
+            String mode = gs.mode();
+            boolean want = !n.burnt() && gs.fuel() > 0
+                    && (GeneratorState.ON.equals(mode) || (GeneratorState.AUTO.equals(mode) && ws.startRequests.contains(n.id())));
+            if (want && !gs.running()) {
+                ws.stopping.remove(n.id());
+                Integer since = ws.starting.putIfAbsent(n.id(), now);
+                if (since == null) {
+                    engineSound(world, n, Sound.BLOCK_PISTON_EXTEND, 0.6f);
+                } else if (now - since >= fg.warmupSeconds() * 20) {
+                    ws.starting.remove(n.id());
+                    gs.setRunning(true);
+                    ws.unsaved = true;
+                    engineSound(world, n, Sound.ENTITY_IRON_GOLEM_REPAIR, 0.7f);
+                }
+            } else if (!want && gs.running()) {
+                ws.starting.remove(n.id());
+                boolean outOfFuel = gs.fuel() <= 0 || n.burnt() || GeneratorState.OFF.equals(mode);
+                Integer since = ws.stopping.putIfAbsent(n.id(), now);
+                if (outOfFuel || (since != null && now - since >= 100)) {
+                    ws.stopping.remove(n.id());
+                    gs.setRunning(false);
+                    ws.unsaved = true;
+                    engineSound(world, n, Sound.BLOCK_FIRE_EXTINGUISH, 0.6f);
+                }
+            } else {
+                ws.starting.remove(n.id());
+                ws.stopping.remove(n.id());
+            }
+        }
+    }
+
+    /** Burns fuel for every running generator according to what it actually delivered. */
+    private void burnFuel(World world, WorldState ws, SimulationResult result, double dt) {
+        if (dt <= 0) return;
+        for (Node n : ws.graph.nodes()) {
+            if (n.type() != NodeType.GENERATOR || !n.generator().running()) continue;
+            if (!(s.generators.get(n.generator().typeId()) instanceof FuelGenerator fg)) continue;
+            GeneratorState gs = n.generator();
+            double before = gs.fuel();
+            gs.setFuel(before - fg.burn(result.node(n.id()).deliveredWatts, dt));
+            ws.unsaved = true;
+            if (before > 0 && gs.fuel() <= 0) {
+                gs.setRunning(false);
+                ws.dirty = true;
+                Location loc = center(n.key());
+                if (loc != null) {
+                    engineSound(world, n, Sound.BLOCK_FIRE_EXTINGUISH, 0.5f);
+                    Component msg = Component.text("⚠ " + fg.displayName() + " at " + n.key().x() + ", "
+                            + n.key().y() + ", " + n.key().z() + " ran out of " + Fuels.fuelName(fg.id()) + ".",
+                            NamedTextColor.GOLD);
+                    for (org.bukkit.entity.Player p : world.getPlayers()) {
+                        if (p.getLocation().distanceSquared(loc) <= 32 * 32) p.sendMessage(msg);
+                    }
+                }
+            }
+        }
+    }
+
+    private static void engineSound(World world, Node n, Sound sound, float pitch) {
+        Location loc = center(n.key());
+        if (loc != null && world.isChunkLoaded(n.key().x() >> 4, n.key().z() >> 4)) world.playSound(loc, sound, 1f, pitch);
     }
 
     private void sampleGenerators(World world, WorldState ws) {
@@ -457,14 +576,33 @@ public final class NetworkManager implements Listener {
                 l.setLit(lit);
                 b.setBlockData(l, false);
             }
-        } else if (n.type() == NodeType.PANEL && screens != null) {
+        } else if ((n.type() == NodeType.PANEL || n.type() == NodeType.TRANSFER_SWITCH) && screens != null) {
             BlockData data = b.getBlockData();
             BlockFace face = Tag.ALL_SIGNS.isTagged(b.getType()) ? ScreenRenderer.signFacing(data) : null;
+            var screen = n.type() == NodeType.PANEL ? DeviceScreens.panel(n, report) : DeviceScreens.transferSwitch(n, report);
             if (face == null) {
                 screens.remove(n.id()); // legacy trapdoor panel: no screen
-            } else if (screens.show(n.id(), b, ScreenRenderer.signMount(data), face, DeviceScreens.panel(n, report))) {
+            } else if (screens.show(n.id(), b, ScreenRenderer.signMount(data), face, screen)) {
                 blankSign(b); // freshly drawn: keep the sign behind empty so its text never shows through
             }
+        } else if (n.type() == NodeType.GENERATOR && screens != null
+                && s.generators.get(n.generator().typeId()) instanceof FuelGenerator fg) {
+            BlockData data = b.getBlockData();
+            boolean running = n.generator().running();
+            if (data instanceof Lightable l && l.isLit() != running) {
+                l.setLit(running);
+                b.setBlockData(l, false);
+            }
+            if (running) {
+                b.getWorld().spawnParticle(org.bukkit.Particle.CAMPFIRE_COSY_SMOKE,
+                        b.getX() + 0.5, b.getY() + 1.1, b.getZ() + 0.5, 2, 0.1, 0.05, 0.1, 0.01);
+            }
+            BlockFace face = data instanceof org.bukkit.block.data.Directional d ? d.getFacing() : frontOf(n);
+            screens.show(n.id(), b, ScreenRenderer.Mount.BLOCK_FACE, face,
+                    DeviceScreens.fuelGenerator(n, report, fg, isStarting(n)));
+        } else if (n.type() == NodeType.GENERATOR && screens != null
+                && s.generators.get(n.generator().typeId()) instanceof BatteryStorage bat) {
+            screens.show(n.id(), b, ScreenRenderer.Mount.BLOCK_FACE, frontOf(n), DeviceScreens.battery(n, report, bat));
         } else if (n.type() == NodeType.TRANSFORMER && screens != null) {
             screens.show(n.id(), b, ScreenRenderer.Mount.BLOCK_FACE, frontOf(n), DeviceScreens.transformer(n, report));
         } else if (n.type() == NodeType.SWITCH && b.getType() == Material.LEVER) {

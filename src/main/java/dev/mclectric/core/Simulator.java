@@ -1,5 +1,7 @@
 package dev.mclectric.core;
 
+import dev.mclectric.core.generation.BatteryStorage;
+
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -62,9 +64,12 @@ public final class Simulator {
         final List<Node> gens = new ArrayList<>();
         final List<Node> poles = new ArrayList<>();
         final List<Node> panels = new ArrayList<>();
-        /** Transformers whose PRIMARY terminal is on this bus (loads of this bus). */
+        /**
+         * Coupling devices fed from this bus (loads of this bus): transformers by their primary, and
+         * transfer switches by whichever input they are currently connected to.
+         */
         final List<Node> trIn = new ArrayList<>();
-        /** Transformers whose SECONDARY terminal is on this bus (sources of this bus). */
+        /** Coupling devices whose output is this bus (sources of this bus). */
         final List<Node> trOut = new ArrayList<>();
         final List<Link> links = new ArrayList<>();
         final List<Edge> children = new ArrayList<>();
@@ -80,7 +85,38 @@ public final class Simulator {
         Bus(int index) { this.index = index; }
     }
 
+    /** A coupling device (transformer or transfer switch) and the bus on its other side. */
     private record Edge(Node transformer, Bus bus) { }
+
+    /**
+     * Energy balance of one electrically connected island. Batteries are dispatched last: they
+     * discharge only to cover what primary generation can't, and charge from what it has spare.
+     */
+    private static final class Island {
+        double primary;
+        double dischargeCap;
+        double chargeCap;
+        double demand;
+        double sag = 1;
+        double primaryUtil;
+        double dischargeFrac;
+        double chargeFrac;
+
+        void dispatch() {
+            if (demand <= primary) {
+                double charge = Math.min(primary - demand, chargeCap);
+                chargeFrac = chargeCap > 0 ? charge / chargeCap : 0;
+                primaryUtil = primary > 0 ? (demand + charge) / primary : 0;
+                sag = 1;
+            } else {
+                double discharge = Math.min(demand - primary, dischargeCap);
+                dischargeFrac = dischargeCap > 0 ? discharge / dischargeCap : 0;
+                primaryUtil = primary > 0 ? 1 : 0;
+                double supply = primary + discharge;
+                sag = supply >= demand * 0.999999 ? 1 : (demand > 0 ? supply / demand : 1);
+            }
+        }
+    }
 
     private record LitLight(Node light, double voltage, double watts) { }
 
@@ -104,6 +140,10 @@ public final class Simulator {
 
         final Map<UUID, Integer> termIn = new HashMap<>();
         final Map<UUID, Integer> termOut = new HashMap<>();
+        /** Transfer switches only: the backup (generator) input terminal. termIn is the main input. */
+        final Map<UUID, Integer> termBackup = new HashMap<>();
+        final java.util.Set<UUID> startRequests = new java.util.HashSet<>();
+        boolean resolveSoon;
         int[] parent;
         final Map<Integer, Bus> busByRoot = new LinkedHashMap<>();
         final List<Bus> topo = new ArrayList<>();
@@ -124,11 +164,13 @@ public final class Simulator {
             buildBuses();
             buildDag();
             voltagePass();
+            transferSwitches();
             for (Bus b : busByRoot.values()) panelPass(b);
             demandPass();
             islandsAndFinalize();
             for (Node n : g.nodes()) if (n.burnt()) nodeReports.get(n.id()).status = NodeStatus.BURNT;
-            return new SimulationResult(nodeReports, linkReports, events, totalSupply, totalDemand);
+            return new SimulationResult(nodeReports, linkReports, events, totalSupply, totalDemand,
+                    startRequests, resolveSoon);
         }
 
         // ---- helpers -------------------------------------------------------------------
@@ -183,6 +225,24 @@ public final class Simulator {
         Bus busOf(int terminal) { return busByRoot.get(find(terminal)); }
         Bus busIn(Node n) { return busOf(termIn.get(n.id())); }
         Bus busOut(Node n) { return busOf(termOut.get(n.id())); }
+        Bus busBackup(Node ts) { return busOf(termBackup.get(ts.id())); }
+
+        /** The bus a coupling device draws from: a transformer's primary, a transfer switch's selected input. */
+        Bus busFeed(Node n) {
+            return n.type() == NodeType.TRANSFER_SWITCH && n.onBackup() ? busBackup(n) : busIn(n);
+        }
+
+        boolean isCoupler(Node n) {
+            return n.type() == NodeType.TRANSFORMER || n.type() == NodeType.TRANSFER_SWITCH;
+        }
+
+        /** The terminal a link lands on at its downstream end. */
+        int inTerminal(Node to, Link l) {
+            if (to.type() == NodeType.TRANSFER_SWITCH && l.circuit() == NodeType.INPUT_BACKUP) {
+                return termBackup.get(to.id());
+            }
+            return termIn.get(to.id());
+        }
 
         boolean isOpen(Node n) { return n.type() == NodeType.POLE && n.burnt(); }
 
@@ -199,6 +259,10 @@ public final class Simulator {
                 if (n.type() == NodeType.TRANSFORMER) {
                     termIn.put(n.id(), next++);
                     termOut.put(n.id(), next++);
+                } else if (n.type() == NodeType.TRANSFER_SWITCH) {
+                    termIn.put(n.id(), next++);
+                    termBackup.put(n.id(), next++);
+                    termOut.put(n.id(), next++);
                 } else {
                     termIn.put(n.id(), next);
                     termOut.put(n.id(), next);
@@ -213,7 +277,7 @@ public final class Simulator {
                 Node from = g.node(l.from()), to = g.node(l.to());
                 if (from == null || to == null || !isBusLink(from, to)) continue;
                 if (isOpen(from) || isOpen(to)) continue;
-                union(termOut.get(from.id()), termIn.get(to.id()));
+                union(termOut.get(from.id()), inTerminal(to, l));
                 busLinks.add(l);
             }
             for (int t = 0; t < next; t++) {
@@ -225,8 +289,8 @@ public final class Simulator {
                     case GENERATOR -> busIn(n).gens.add(n);
                     case POLE -> busIn(n).poles.add(n);
                     case PANEL -> busIn(n).panels.add(n);
-                    case TRANSFORMER -> {
-                        busIn(n).trIn.add(n);
+                    case TRANSFORMER, TRANSFER_SWITCH -> {
+                        busFeed(n).trIn.add(n);
                         busOut(n).trOut.add(n);
                     }
                     default -> { }
@@ -239,8 +303,8 @@ public final class Simulator {
 
         void buildDag() {
             for (Node t : g.nodes()) {
-                if (t.type() != NodeType.TRANSFORMER || t.burnt()) continue;
-                Bus a = busIn(t), b = busOut(t);
+                if (!isCoupler(t) || t.burnt()) continue;
+                Bus a = busFeed(t), b = busOut(t);
                 if (a == b) {
                     a.selfLoop = true;
                     continue;
@@ -283,11 +347,21 @@ public final class Simulator {
                 for (Node gen : bus.gens) if (producing(gen)) v = Math.max(v, gen.generator().outputVoltage());
                 for (Edge e : bus.parents) {
                     Node t = e.transformer();
-                    TransformerState ts = t.transformer();
                     double vin = e.bus().voltage;
                     NodeReport tr = rep(t);
                     tr.voltage = vin;
                     if (t.burnt() || vin <= 0) continue;
+                    if (t.type() == NodeType.TRANSFER_SWITCH) {
+                        // A closed contactor: passes its selected input straight through.
+                        if (over(vin, t.ratedVoltage())) {
+                            burn(t, vin, fmtV(vin) + " into a " + fmtV(t.ratedVoltage()) + " transfer switch");
+                            continue;
+                        }
+                        tr.secondaryVoltage = vin;
+                        v = Math.max(v, vin);
+                        continue;
+                    }
+                    TransformerState ts = t.transformer();
                     if (over(vin, ts.primaryVoltage())) {
                         burn(t, vin, fmtV(vin) + " into a " + fmtV(ts.primaryVoltage()) + " primary");
                         continue;
@@ -303,6 +377,45 @@ public final class Simulator {
                     }
                 }
             }
+        }
+
+        // ---- 3b. automatic transfer switches ---------------------------------------------
+
+        /**
+         * Each transfer switch watches both inputs. Utility healthy: stay on (or return to) MAIN.
+         * Utility lost: ask the generators on the backup input to start, and transfer to BACKUP as
+         * soon as it is live. A change takes effect on the next solve ({@link #resolveSoon}).
+         */
+        void transferSwitches() {
+            double healthy = cfg.brownoutThreshold * minDistributionVoltage();
+            for (Node ts : g.nodes()) {
+                if (ts.type() != NodeType.TRANSFER_SWITCH) continue;
+                Bus main = busIn(ts), backup = busBackup(ts);
+                double vm = main.loop ? 0 : main.voltage;
+                double vb = backup.loop ? 0 : backup.voltage;
+                NodeReport r = rep(ts);
+                r.mainVoltage = vm;
+                r.backupVoltage = vb;
+                r.onBackup = ts.onBackup();
+                if (ts.burnt() || main == backup) continue;
+
+                boolean mainOk = vm >= healthy;
+                if (!mainOk) for (Node gen : backup.gens) if (!gen.burnt()) startRequests.add(gen.id());
+                boolean want = mainOk ? false : (vb >= healthy || ts.onBackup());
+                if (want != ts.onBackup()) {
+                    ts.setOnBackup(want);
+                    resolveSoon = true;
+                    events.add(new SimEvent(SimEvent.Type.TRANSFER, ts.id(), SimEvent.NONE, want ? 1 : 0,
+                            want ? "Utility power lost - transferred to backup power"
+                                 : "Utility power restored - transferred back to main"));
+                }
+            }
+        }
+
+        double minDistributionVoltage() {
+            double min = Double.MAX_VALUE;
+            for (double v : cfg.distributionVoltages) min = Math.min(min, v);
+            return min == Double.MAX_VALUE ? 120 : min;
         }
 
         // ---- 4. panels & circuits ------------------------------------------------------
@@ -563,13 +676,14 @@ public final class Simulator {
                         if (!pe.transformer().burnt() && pe.bus().voltage > 0 && !pe.bus().loop) feeders++;
                     }
                     double share = child.demand / Math.max(1, feeders);
-                    double input = share / cfg.transformerEfficiency;
+                    boolean transformer = t.type() == NodeType.TRANSFORMER;
+                    double input = transformer ? share / cfg.transformerEfficiency : share;
                     bus.trInput.put(t.id(), input);
                     NodeReport tr = rep(t);
                     tr.watts = share;
                     tr.loadKva = share / 1000.0;
                     tr.current = input / v;
-                    transformerHeat(t, tr.loadKva);
+                    if (transformer) transformerHeat(t, tr.loadKva);
                 }
 
                 // Sinks on this bus: panels and transformer primaries.
@@ -676,42 +790,53 @@ public final class Simulator {
                     if (ra != rb) ip[ra] = rb;
                 }
             }
-            Map<Integer, double[]> islands = new HashMap<>(); // root -> {supply, demand}
+            // Per island: primary generation, battery discharge/charge capability, and demand.
+            Map<Integer, Island> islands = new HashMap<>();
             for (Bus b : buses) {
                 if (b.loop || b.voltage <= 0) continue;
                 b.island = ufFind(ip, b.index);
-                double[] sd = islands.computeIfAbsent(b.island, x -> new double[2]);
-                for (Node gen : b.gens) if (producing(gen)) sd[0] += availableOf(gen);
+                Island is = islands.computeIfAbsent(b.island, x -> new Island());
+                for (Node gen : b.gens) {
+                    if (BatteryStorage.is(gen)) {
+                        if (producing(gen)) is.dischargeCap += availableOf(gen);
+                        if (canCharge(gen)) is.chargeCap += cfg.batteryRateWatts;
+                    } else if (producing(gen)) {
+                        is.primary += availableOf(gen);
+                    }
+                }
                 boolean liveParent = false;
                 for (Edge e : b.parents) {
                     if (!e.transformer().burnt() && e.bus().voltage > 0 && !e.bus().loop) liveParent = true;
                 }
-                if (!liveParent) sd[1] += b.demand;
+                if (!liveParent) is.demand += b.demand;
             }
             Map<Integer, Double> sag = new HashMap<>();
-            Map<Integer, Double> utilisation = new HashMap<>();
-            for (Map.Entry<Integer, double[]> e : islands.entrySet()) {
-                double supply = e.getValue()[0], demand = e.getValue()[1];
-                totalSupply += supply;
-                totalDemand += demand;
-                sag.put(e.getKey(), demand > supply && demand > 0 ? supply / demand : 1.0);
-                utilisation.put(e.getKey(), supply > 0 ? Math.min(1.0, demand / supply) : 0);
+            for (Map.Entry<Integer, Island> e : islands.entrySet()) {
+                Island is = e.getValue();
+                is.dispatch();
+                sag.put(e.getKey(), is.sag);
+                totalSupply += is.primary + is.dischargeCap;
+                totalDemand += is.demand;
             }
 
             for (Bus b : buses) {
                 double s = b.island >= 0 ? sag.getOrDefault(b.island, 1.0) : 0;
-                double u = b.island >= 0 ? utilisation.getOrDefault(b.island, 0.0) : 0;
+                Island is = b.island >= 0 ? islands.get(b.island) : null;
                 double v = b.voltage * s;
                 NodeStatus dead = b.loop ? NodeStatus.LOOP_FAULT : NodeStatus.UNPOWERED;
 
                 for (Node gen : b.gens) {
                     NodeReport r = rep(gen);
                     r.availableWatts = availableOf(gen);
+                    if (BatteryStorage.is(gen)) {
+                        finalizeBattery(gen, r, b.loop ? null : is, v);
+                        continue;
+                    }
                     if (b.loop) { r.status = NodeStatus.LOOP_FAULT; continue; }
                     if (!producing(gen)) { r.status = NodeStatus.IDLE; continue; }
                     r.status = NodeStatus.POWERED;
                     r.voltage = v;
-                    r.deliveredWatts = r.availableWatts * u;
+                    r.deliveredWatts = r.availableWatts * (is == null ? 0 : is.primaryUtil);
                     r.watts = r.deliveredWatts;
                     r.current = v > 0 ? r.deliveredWatts / v : 0;
                 }
@@ -722,6 +847,7 @@ public final class Simulator {
                 }
                 for (Node t : b.trIn) {
                     NodeReport r = rep(t);
+                    if (t.type() == NodeType.TRANSFER_SWITCH) continue; // finalized below
                     if (b.loop || busOut(t).loop) { r.status = NodeStatus.LOOP_FAULT; continue; }
                     r.voltage = v;
                     r.secondaryVoltage *= s;
@@ -733,6 +859,16 @@ public final class Simulator {
                     r.voltage = v;
                     for (CircuitReport c : r.circuits) c.voltage *= s;
                 }
+            }
+
+            for (Node ts : g.nodes()) {
+                if (ts.type() != NodeType.TRANSFER_SWITCH) continue;
+                NodeReport r = rep(ts);
+                Bus out = busOut(ts);
+                if (out.loop || busFeed(ts).loop) { r.status = NodeStatus.LOOP_FAULT; continue; }
+                double s = out.island >= 0 ? sag.getOrDefault(out.island, 1.0) : 0;
+                r.voltage = out.voltage * s;
+                r.status = r.voltage > 0 ? NodeStatus.POWERED : NodeStatus.UNPOWERED;
             }
 
             for (LitLight lit : pendingLights) {
@@ -759,6 +895,37 @@ public final class Simulator {
                 r.watts = w;
                 r.current = r.voltage > 0 ? w / r.voltage : 0;
             }
+        }
+
+        boolean canCharge(Node bat) {
+            GeneratorState gs = bat.generator();
+            return !bat.burnt() && !GeneratorState.OFF.equals(gs.mode())
+                    && gs.storedKwh() < cfg.batteryCapacityKwh - 1e-6;
+        }
+
+        /** Battery output for this solve (negative = charging) and its state of charge. */
+        void finalizeBattery(Node bat, NodeReport r, Island is, double v) {
+            GeneratorState gs = bat.generator();
+            double cap = cfg.batteryCapacityKwh;
+            double delivered = 0;
+            if (is != null && v > 0) {
+                if (is.dischargeFrac > 0 && producing(bat)) {
+                    delivered = availableOf(bat) * is.dischargeFrac;
+                } else if (is.chargeFrac > 0 && canCharge(bat)) {
+                    delivered = -cfg.batteryRateWatts * is.chargeFrac;
+                }
+            }
+            double kwh = gs.storedKwh();
+            if (delivered > 0) kwh -= delivered / cfg.batteryEfficiency * dt / 3.6e6;
+            else if (delivered < 0) kwh += -delivered * cfg.batteryEfficiency * dt / 3.6e6;
+            gs.setStoredKwh(Math.min(cap, kwh));
+
+            r.voltage = v;
+            r.deliveredWatts = delivered;
+            r.watts = delivered;
+            r.current = v > 0 ? Math.abs(delivered) / v : 0;
+            r.chargeFraction = cap > 0 ? gs.storedKwh() / cap : 0;
+            r.status = delivered != 0 || producing(bat) ? NodeStatus.POWERED : NodeStatus.IDLE;
         }
 
         /** Walks upstream from a switch/light to the panel feeding it. */

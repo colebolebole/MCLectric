@@ -67,6 +67,14 @@ public final class RecipeRegistry {
         List<Def> d = new ArrayList<>();
         d.add(new Def(McItem.SOLAR_PANEL, 1, new String[]{"GGG", "QRQ", "III"}, Map.of()));
         d.add(new Def(McItem.WIND_TURBINE, 1, new String[]{" I ", "ILI", " X "}, Map.of('L', Material.LIGHTNING_ROD)));
+        d.add(new Def(McItem.GAS_GENERATOR, 1, new String[]{"III", "IFI", "CRC"}, Map.of('F', Material.FURNACE)));
+        d.add(new Def(McItem.OIL_GENERATOR, 1, new String[]{"III", "IFI", "IXI"}, Map.of('F', Material.BLAST_FURNACE)));
+        d.add(new Def(McItem.COAL_GENERATOR, 1, new String[]{"KKK", "KFK", "KXK"},
+                Map.of('K', Material.BRICKS, 'F', Material.FURNACE)));
+        d.add(new Def(McItem.GRID_BATTERY, 1, new String[]{"ICI", "XXX", "ICI"}, Map.of()));
+        d.add(new Def(McItem.TRANSFER_SWITCH, 1, new String[]{"ILI", "CRC", "III"}, Map.of('L', Material.LEVER)));
+        d.add(new Def(McItem.GAS_CAN, 2, new String[]{" I ", "IKI", "III"}, Map.of('K', Material.COAL)));
+        d.add(new Def(McItem.OIL_BARREL, 1, new String[]{"IKI", "IKI", "III"}, Map.of('K', Material.DRIED_KELP_BLOCK)));
         d.add(new Def(McItem.UTILITY_POLE, 4, new String[]{"QCQ", " S ", " S "}, Map.of()));
         d.add(new Def(McItem.TRANSFORMER_STEP_UP, 1, new String[]{"CCC", "IXI", "III"}, Map.of()));
         d.add(new Def(McItem.TRANSFORMER_STEP_DOWN_120, 1, new String[]{"III", "IXI", "CCC"}, Map.of()));

@@ -13,6 +13,8 @@ import dev.mclectric.core.NodeType;
 import dev.mclectric.core.PanelState;
 import dev.mclectric.core.SimulationResult;
 import dev.mclectric.core.TransformerState;
+import dev.mclectric.core.generation.BatteryStorage;
+import dev.mclectric.core.generation.FuelGenerator;
 import dev.mclectric.core.generation.GeneratorType;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -129,6 +131,22 @@ public final class GuiServiceImpl implements GuiService, Listener {
             });
             return;
         }
+        // Shift-click fuel in your own inventory: pour it into the generator.
+        if (raw >= top.getSize() && click.isShiftClick() && holder instanceof GuiHolder.Generator
+                && e.getClickedInventory() != null) {
+            Inventory from = e.getClickedInventory();
+            int fromSlot = e.getSlot();
+            later(p, top, holder, node -> {
+                ItemStack stack = from.getItem(fromSlot);
+                if (stack == null || stack.isEmpty()) return;
+                int used = generators.quickFuel(p, top, node, stack);
+                if (used > 0) {
+                    stack.setAmount(stack.getAmount() - used);
+                    from.setItem(fromSlot, stack.getAmount() > 0 ? stack : null);
+                }
+            });
+            return;
+        }
         if (raw < 0 || raw >= top.getSize()) return;
         later(p, top, holder, node -> dispatch(p, top, holder, node, raw, click));
     }
@@ -225,7 +243,24 @@ public final class GuiServiceImpl implements GuiService, Listener {
                 GeneratorType type = s.generators.get(gs.typeId());
                 out.add(plain("Type: " + (type != null ? type.displayName() : "unknown")));
                 out.add(plain("Output: " + volts(gs.outputVoltage())));
-                out.add(plain("Available: " + watts(r.availableWatts) + ", delivered: " + watts(r.deliveredWatts)));
+                if (type instanceof BatteryStorage bat) {
+                    out.add(plain(String.format(Locale.ROOT, "Charge: %.1f / %.0f kWh (%s)", gs.storedKwh(),
+                            bat.capacityKwh(), pct(r.chargeFraction))));
+                    out.add(plain("Mode: " + gs.mode() + ", " + (r.deliveredWatts < 0
+                            ? "charging " + watts(-r.deliveredWatts)
+                            : r.deliveredWatts > 0 ? "discharging " + watts(r.deliveredWatts) : "idle")));
+                } else {
+                    if (type instanceof FuelGenerator fg) {
+                        out.add(plain(String.format(Locale.ROOT, "Fuel: %.1f / %.0f, mode %s, %s", gs.fuel(),
+                                fg.tankUnits(), gs.mode(), gs.running() ? "running" : "stopped")));
+                    }
+                    out.add(plain("Available: " + watts(r.availableWatts) + ", delivered: " + watts(r.deliveredWatts)));
+                }
+            }
+            case TRANSFER_SWITCH -> {
+                out.add(plain("Source: " + (node.onBackup() ? "BACKUP (generator)" : "MAIN (utility)")));
+                out.add(plain("Main input: " + volts(r.mainVoltage) + ", backup input: " + volts(r.backupVoltage)));
+                out.add(plain("Output: " + volts(r.voltage) + ", load " + watts(r.watts)));
             }
             case POLE -> {
                 out.add(plain("Voltage: " + volts(r.voltage)));
@@ -274,6 +309,7 @@ public final class GuiServiceImpl implements GuiService, Listener {
             case GENERATOR -> "Generator";
             case POLE -> "Utility pole";
             case TRANSFORMER -> "Transformer";
+            case TRANSFER_SWITCH -> "Transfer switch";
             case PANEL -> "Electrical panel";
             case SWITCH -> "Light switch";
             case LIGHT -> "Redstone lamp";

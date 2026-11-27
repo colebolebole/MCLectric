@@ -27,6 +27,8 @@ public record SimEvent(Type type, UUID node, int circuit, double value, String r
         /** Transformer cooked by sustained overload (followed by a BURN). */
         OVERHEAT,
         /** A cable carried more voltage than it is rated for and flashed over; the cable is destroyed. */
-        LINE_FAULT
+        LINE_FAULT,
+        /** A transfer switch changed source (value 1 = to backup, 0 = back to main). */
+        TRANSFER
     }
 }

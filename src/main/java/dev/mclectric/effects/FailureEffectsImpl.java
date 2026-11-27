@@ -52,6 +52,14 @@ public final class FailureEffectsImpl implements FailureEffects {
                 w.playSound(loc, Sound.BLOCK_LAVA_POP, 1.0f, 1.0f);
                 nearby(w, loc, OVERHEAT_MESSAGE_RANGE, msg(name + " overheated: " + reason, NamedTextColor.GOLD));
             }
+            case TRANSFER -> {
+                boolean toBackup = event.value() > 0;
+                w.playSound(loc, Sound.BLOCK_IRON_TRAPDOOR_CLOSE, 1.0f, 0.6f);
+                w.playSound(loc, Sound.BLOCK_LEVER_CLICK, 1.0f, toBackup ? 0.5f : 0.8f);
+                w.spawnParticle(Particle.ELECTRIC_SPARK, loc, 10, 0.2, 0.2, 0.2, 0.05);
+                nearby(w, loc, 24, msg((toBackup ? "⚠ " : "✔ ") + reason,
+                        toBackup ? NamedTextColor.GOLD : NamedTextColor.GREEN));
+            }
             case LINE_FAULT -> {
                 w.spawnParticle(Particle.ELECTRIC_SPARK, loc.clone().add(0, 0.5, 0), 60, 0.4, 0.4, 0.4, 0.3);
                 w.spawnParticle(Particle.LARGE_SMOKE, loc, 15, 0.3, 0.3, 0.3, 0.02);

@@ -25,6 +25,8 @@ public final class Node {
     private double watts;
     /** Which way the device's front faces (a compass name such as "NORTH"); null = default. */
     private String facing;
+    /** Transfer switches: currently connected to the BACKUP input instead of MAIN. */
+    private boolean onBackup;
 
     private Node() { }
 
@@ -51,6 +53,10 @@ public final class Node {
         Node n = new Node(NodeType.TRANSFORMER, key, primaryV);
         n.transformer = new TransformerState(primaryV, secondaryV, kva);
         return n;
+    }
+
+    public static Node transferSwitch(BlockKey key, double ratedVoltage) {
+        return new Node(NodeType.TRANSFER_SWITCH, key, ratedVoltage);
     }
 
     public static Node panel(BlockKey key, double ratedVoltage, int slots) {
@@ -94,6 +100,8 @@ public final class Node {
     public void setSwitchOn(boolean on) { this.switchOn = on; }
     public double watts() { return watts; }
     public void setWatts(double watts) { this.watts = watts; }
+    public boolean onBackup() { return onBackup; }
+    public void setOnBackup(boolean onBackup) { this.onBackup = onBackup; }
     public String facing() { return facing; }
     public void setFacing(String facing) { this.facing = facing; }
 

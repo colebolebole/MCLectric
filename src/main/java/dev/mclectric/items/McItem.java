@@ -2,6 +2,8 @@ package dev.mclectric.items;
 
 import dev.mclectric.core.Node;
 import dev.mclectric.core.NodeType;
+import dev.mclectric.core.generation.BatteryStorage;
+import dev.mclectric.core.generation.FuelGenerator;
 import dev.mclectric.core.generation.SolarGenerator;
 import dev.mclectric.core.generation.WindGenerator;
 import org.bukkit.Material;
@@ -17,6 +19,11 @@ public enum McItem {
     // ---- generation ----
     SOLAR_PANEL("solar_panel", "Solar Panel", Material.DAYLIGHT_DETECTOR, NodeType.GENERATOR, 0, 0),
     WIND_TURBINE("wind_turbine", "Wind Turbine", Material.LIGHTNING_ROD, NodeType.GENERATOR, 0, 0),
+    GAS_GENERATOR("gas_generator", "Gas Generator", Material.SMOKER, NodeType.GENERATOR, 0, 0),
+    OIL_GENERATOR("oil_generator", "Oil Generator", Material.BLAST_FURNACE, NodeType.GENERATOR, 0, 0),
+    COAL_GENERATOR("coal_generator", "Coal Power Plant", Material.FURNACE, NodeType.GENERATOR, 0, 0),
+    GRID_BATTERY("grid_battery", "Grid Battery", Material.LODESTONE, NodeType.GENERATOR, 0, 0),
+    TRANSFER_SWITCH("transfer_switch", "Automatic Transfer Switch", Material.DARK_OAK_SIGN, NodeType.TRANSFER_SWITCH, 240, 0),
     // ---- transmission ----
     UTILITY_POLE("utility_pole", "Utility Pole Insulator", Material.END_ROD, NodeType.POLE, 0, 0),
     TRANSFORMER_STEP_UP("transformer_step_up", "Step-Up Transformer (230V → 7.2kV)", Material.IRON_BLOCK, NodeType.TRANSFORMER, 230, 0),
@@ -44,6 +51,9 @@ public enum McItem {
     CABLE_UNDERGROUND("cable_underground", "Underground Cable", Material.COPPER_INGOT, null, 0, 0),
     CABLE_HIGH_VOLTAGE("cable_high_voltage", "High-Voltage Cable", Material.IRON_NUGGET, null, 0, 0),
     LINKING_TOOL("linking_tool", "Lineman's Linking Tool", Material.BLAZE_ROD, null, 0, 0),
+    // ---- fuel ----
+    GAS_CAN("gas_can", "Gas Can", Material.BLAZE_POWDER, null, 0, 0),
+    OIL_BARREL("oil_barrel", "Oil Barrel", Material.INK_SAC, null, 0, 0),
     // ---- junk ----
     BURNT_COMPONENT("burnt_component", "Burnt Component", Material.CHARCOAL, null, 0, 0);
 
@@ -96,7 +106,15 @@ public enum McItem {
     /** The item a placed node drops when broken (its current configuration). */
     public static McItem forNode(Node node) {
         return switch (node.type()) {
-            case GENERATOR -> WindGenerator.ID.equals(node.generator().typeId()) ? WIND_TURBINE : SOLAR_PANEL;
+            case GENERATOR -> switch (node.generator().typeId()) {
+                case WindGenerator.ID -> WIND_TURBINE;
+                case FuelGenerator.GAS -> GAS_GENERATOR;
+                case FuelGenerator.OIL -> OIL_GENERATOR;
+                case FuelGenerator.COAL -> COAL_GENERATOR;
+                case BatteryStorage.ID -> GRID_BATTERY;
+                default -> SOLAR_PANEL;
+            };
+            case TRANSFER_SWITCH -> TRANSFER_SWITCH;
             case POLE -> UTILITY_POLE;
             case TRANSFORMER -> {
                 var t = node.transformer();
@@ -132,6 +150,18 @@ public enum McItem {
 
     /** Generator type id for generator items. */
     public String generatorTypeId() {
-        return this == WIND_TURBINE ? WindGenerator.ID : SolarGenerator.ID;
+        return switch (this) {
+            case WIND_TURBINE -> WindGenerator.ID;
+            case GAS_GENERATOR -> FuelGenerator.GAS;
+            case OIL_GENERATOR -> FuelGenerator.OIL;
+            case COAL_GENERATOR -> FuelGenerator.COAL;
+            case GRID_BATTERY -> BatteryStorage.ID;
+            default -> SolarGenerator.ID;
+        };
+    }
+
+    /** Generator items that burn fuel. */
+    public boolean isFuelGenerator() {
+        return this == GAS_GENERATOR || this == OIL_GENERATOR || this == COAL_GENERATOR;
     }
 }
