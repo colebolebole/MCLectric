@@ -40,7 +40,8 @@ Rules:
 - **Single feed:** transformers, panels, switches and lamps each accept exactly one feed.
 - **Overhead lines** (grid-level) need a clear line of sight. Max span is 32 blocks; 1 cable item covers 8 blocks.
 - **Underground lines** (grid-level) must run through at least 80 % solid ground. Max span is 24 blocks; 1 cable item covers 4 blocks. Lightning can't touch them.
-- **House wiring** (from a panel or switch) isn't path-checked; only the span limit applies.
+- **The service drop** (the line into a panel) goes through the house wall like a real service entrance. It isn't path-checked and is only drawn up to where it enters the house.
+- **House wiring** (from a panel or switch) runs inside the walls: it isn't path-checked, only the span limit applies, and it's never drawn.
 
 ## The simulation
 

@@ -195,7 +195,13 @@ Make these connections in order:
 
 For step 6, right-clicking a panel opens a **circuit picker**. Click the breaker slot this wire belongs to, then right-click the switch.
 
-Overhead cables appear as sagging black wires. Underground cables and house wiring are invisible, but while you hold the linking tool they show as orange particle trails.
+What you'll see:
+- **Overhead cables** appear as sagging black wires.
+- **The service drop** (step 5, into the panel) goes straight through the house wall, so it's never "blocked". It's drawn only up to where it meets the house, so it looks like it enters the wall.
+- **Wiring inside the house** (panel → switch → lamp) runs in the walls and is never drawn.
+- **Underground cables** are invisible too.
+
+While you hold the linking tool, underground and in-house runs show as orange particle trails so you can trace them.
 
 ### Step 8 — Flip the switch
 Right-click the light switch, and the lamps turn on. 🎉

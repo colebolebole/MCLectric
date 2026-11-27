@@ -212,8 +212,9 @@ public final class LinkingToolListener implements Listener {
             return;
         }
 
-        // 2. route (grid-level only)
-        boolean gridLevel = isGridLevel(up);
+        // 2. route (grid-level only). The line into a panel is the house's service drop: like a
+        //    real service entrance it goes through the wall, so it is not path-checked either.
+        boolean gridLevel = isGridLevel(up) && clicked.type() != NodeType.PANEL;
         if (gridLevel) {
             String problem = checkRoute(up, clicked, type, distance);
             if (problem != null) {

@@ -72,6 +72,8 @@ public final class WireRendererImpl implements WireRenderer {
             Node up = graph.node(l.from());
             Node down = graph.node(l.to());
             if (up == null || down == null) continue;
+            // In-house wiring (panel -> switch -> lamp) runs inside walls: never drawn.
+            if (!isGridLevel(up)) continue;
             if (!chunkLoaded(world, up.key()) || !chunkLoaded(world, down.key())) continue;
             desired.put(l.id(), l);
         }
@@ -121,16 +123,41 @@ public final class WireRendererImpl implements WireRenderer {
 
         double width = grid ? GRID_WIDTH : PREMISES_WIDTH;
         double sag = grid ? Math.min(1.5, length * 0.03) : 0.0;
-        int segments = grid ? (int) Math.clamp(Math.ceil(length / 3.0), 1, 10) : 1;
+        // A service drop into a panel is only drawn up to where it enters the house.
+        double tEnd = down.type() == NodeType.PANEL ? visibleUntil(world, a, b, sag, down.key()) : 1.0;
+        if (tEnd < 0.02) return parts;
+        int segments = grid ? (int) Math.clamp(Math.ceil(length * tEnd / 3.0), 1, 10) : 1;
 
         double[] prev = point(a, b, sag, 0.0);
         for (int i = 1; i <= segments; i++) {
-            double[] next = point(a, b, sag, (double) i / segments);
+            double[] next = point(a, b, sag, tEnd * i / segments);
             BlockDisplay d = spawnSegment(world, prev, next, width);
             if (d != null) parts.add(d);
             prev = next;
         }
         return parts;
+    }
+
+    /**
+     * How far along a service drop (0..1) the wire stays visible: up to the first solid block it
+     * meets (the house wall), or, if it comes in through an opening, the first point under a roof
+     * near the panel. Points inside the upstream block itself are ignored.
+     */
+    private static double visibleUntil(World world, double[] a, double[] b, double sag, BlockKey panel) {
+        double length = Math.sqrt(sq(b[0] - a[0]) + sq(b[1] - a[1]) + sq(b[2] - a[2]));
+        int steps = Math.max(1, (int) Math.ceil(length / 0.25));
+        for (int i = 1; i <= steps; i++) {
+            double t = (double) i / steps;
+            if (t * length < 1.0) continue; // still at the upstream mounting
+            double[] p = point(a, b, sag, t);
+            int x = (int) Math.floor(p[0]), y = (int) Math.floor(p[1]), z = (int) Math.floor(p[2]);
+            if (x == panel.x() && y == panel.y() && z == panel.z()) return t;
+            if (world.getBlockAt(x, y, z).getType().isSolid()) return t;
+            double dx = x - panel.x(), dz = z - panel.z();
+            boolean nearHouse = dx * dx + dz * dz <= 64;
+            if (nearHouse && world.getHighestBlockYAt(x, z) > y) return t;
+        }
+        return 1.0;
     }
 
     /** p(t) = lerp(a, b, t) minus the catenary-style sag. */
