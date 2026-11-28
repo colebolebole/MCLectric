@@ -84,6 +84,14 @@ public final class McCommands {
         return Commands.literal("mclectric")
                 .executes(ctx -> help(ctx.getSource().getSender()))
                 .then(Commands.literal("help").executes(ctx -> help(ctx.getSource().getSender())))
+                .then(Commands.literal("menu").executes(ctx -> {
+                    if (ctx.getSource().getSender() instanceof Player p) {
+                        s.gui.openCatalog(p);
+                        return Command.SINGLE_SUCCESS;
+                    }
+                    send(ctx.getSource().getSender(), "Only players can open the catalog.", NamedTextColor.RED);
+                    return 0;
+                }))
                 .then(Commands.literal("kits").executes(ctx -> listKits(ctx.getSource().getSender())))
                 .then(Commands.literal("guide")
                         .executes(ctx -> listKits(ctx.getSource().getSender()))
@@ -134,6 +142,7 @@ public final class McCommands {
     private static int help(CommandSender sender) {
         sender.sendMessage(Component.text("⚡ MCLectric", NamedTextColor.GOLD).decorate(TextDecoration.BOLD)
                 .append(Component.text("  - click a command to use it", NamedTextColor.GRAY)));
+        cmd(sender, "/mcl menu", "equipment catalog: every item and kit in one window");
         cmd(sender, "/mcl kits", "list ready-made grids (starter, home, solar, backup...)");
         cmd(sender, "/mcl guide starter", "step-by-step build instructions");
         cmd(sender, "/mcl inspect", "read the component you are looking at");
@@ -167,7 +176,7 @@ public final class McCommands {
         return Command.SINGLE_SUCCESS;
     }
 
-    private static int guide(CommandSender sender, String id) {
+    public static int guide(CommandSender sender, String id) {
         Optional<Kits> kit = Kits.byId(id);
         if (kit.isEmpty()) {
             send(sender, "Unknown kit '" + id + "'.", NamedTextColor.RED);
@@ -207,7 +216,7 @@ public final class McCommands {
         return giveKit(s, ctx.getSource().getSender(), targets, StringArgumentType.getString(ctx, "kit"));
     }
 
-    private static int giveKit(Services s, CommandSender sender, List<Player> targets, String id) {
+    public static int giveKit(Services s, CommandSender sender, List<Player> targets, String id) {
         Optional<Kits> kit = Kits.byId(id);
         if (kit.isEmpty()) {
             send(sender, "Unknown kit '" + id + "'.", NamedTextColor.RED);
@@ -266,12 +275,12 @@ public final class McCommands {
         return Command.SINGLE_SUCCESS;
     }
 
-    private static void handOut(Services s, Player target, McItem item, int amount) {
+    public static void handOut(Services s, Player target, McItem item, int amount) {
         handOut(target, s.items.create(item, 1), amount);
     }
 
     /** Gives {@code amount} copies of {@code proto} in full stacks, dropping what doesn't fit. */
-    private static void handOut(Player target, ItemStack proto, int amount) {
+    public static void handOut(Player target, ItemStack proto, int amount) {
         int perStack = Math.max(1, proto.getMaxStackSize());
         int left = amount;
         while (left > 0) {

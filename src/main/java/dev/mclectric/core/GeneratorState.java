@@ -21,6 +21,8 @@ public final class GeneratorState {
     private boolean running;
     /** Energy stored (batteries), kWh. */
     private double storedKwh;
+    /** Size class 1..3 (0 in saves from before tiers existed). */
+    private int tier;
 
     private GeneratorState() { }
 
@@ -42,6 +44,17 @@ public final class GeneratorState {
 
     public boolean running() { return running; }
     public void setRunning(boolean running) { this.running = running; }
+
+    /**
+     * Tier 1 (house-scale), 2 or 3 (power-plant scale). Saves from before tiers default to 1, except
+     * the old 150 kW "Coal Power Plant", which matches today's Tier 2 coal generator.
+     */
+    public int tier() {
+        if (tier >= 1 && tier <= 3) return tier;
+        return "coal".equals(typeId) ? 2 : 1;
+    }
+
+    public void setTier(int tier) { this.tier = Math.max(1, Math.min(3, tier)); }
 
     public double storedKwh() { return storedKwh; }
     public void setStoredKwh(double kwh) { this.storedKwh = Math.max(0, kwh); }

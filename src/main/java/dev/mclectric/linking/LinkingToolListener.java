@@ -106,6 +106,9 @@ public final class LinkingToolListener implements Listener {
             case RIGHT_CLICK_BLOCK -> {
                 if (e.getClickedBlock() != null) useOn(p, e.getClickedBlock());
             }
+            case RIGHT_CLICK_AIR -> {
+                if (p.isSneaking()) s.gui.openCatalog(p);
+            }
             default -> { }
         }
     }
@@ -234,7 +237,7 @@ public final class LinkingToolListener implements Listener {
         // 2. route (grid-level only). The line into a panel is the house's service drop: like a
         //    real service entrance it goes through the wall, so it is not path-checked either.
         boolean gridLevel = isGridLevel(up) && clicked.type() != NodeType.PANEL
-                && clicked.type() != NodeType.TRANSFER_SWITCH;
+                && clicked.type() != NodeType.TRANSFER_SWITCH && clicked.type() != NodeType.CHARGER;
         if (gridLevel) {
             String problem = checkRoute(up, clicked, type, distance);
             if (problem != null) {

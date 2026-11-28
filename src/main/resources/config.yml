@@ -14,41 +14,50 @@ electrical:
   # Voltage variants of panels, switches and lamps.
   distribution-voltages: [120, 230]
 
+# Every generator type comes in three tiers. Tier 1 is house-scale (e.g. blackout backup);
+# Tiers 2 and 3 are sized for power plants - a power plant is simply many generators linked
+# together. Any tier can be used anywhere.
 generators:
   solar:
-    peak-watts: 400
+    tier1: { rated-watts: 400 }
+    tier2: { rated-watts: 1600 }
+    tier3: { rated-watts: 6000 }
     rain-factor: 0.3
     thunder-factor: 0.15
   wind:
-    rated-watts: 2500
+    tier1: { rated-watts: 2500 }
+    tier2: { rated-watts: 10000 }
+    tier3: { rated-watts: 40000 }
     # m/s at the hub. Wind grows with height, storms; nearby blocks slow it.
     cut-in-speed: 3
     rated-speed: 12
     cut-out-speed: 25
   # Fuelled generators. Fuel is counted in items: one Gas Can, one Oil Barrel, one coal
-  # (charcoal = 1, coal block = 9). minutes-per-fuel is how long one item lasts at full load;
-  # a running engine never burns less than idle-burn of that rate.
+  # (charcoal = 1, coal block = 9). kwh-per-fuel is the energy in one item, so bigger tiers
+  # empty their tank faster; a running engine never burns less than idle-burn of full load.
+  # tank-size is in fuel items.
   gas:
-    rated-watts: 8000
-    minutes-per-fuel: 15
-    tank-size: 8
-    warmup-seconds: 3
+    kwh-per-fuel: 2.0
     idle-burn: 0.3
+    tier1: { rated-watts: 8000, tank-size: 8, warmup-seconds: 3 }
+    tier2: { rated-watts: 60000, tank-size: 64, warmup-seconds: 10 }
+    tier3: { rated-watts: 250000, tank-size: 256, warmup-seconds: 20 }
   oil:
-    rated-watts: 25000
-    minutes-per-fuel: 20
-    tank-size: 16
-    warmup-seconds: 8
+    kwh-per-fuel: 8.0
     idle-burn: 0.3
+    tier1: { rated-watts: 15000, tank-size: 8, warmup-seconds: 5 }
+    tier2: { rated-watts: 100000, tank-size: 64, warmup-seconds: 15 }
+    tier3: { rated-watts: 400000, tank-size: 256, warmup-seconds: 30 }
   coal:
-    rated-watts: 150000
-    minutes-per-fuel: 1
-    tank-size: 128
-    warmup-seconds: 30
+    kwh-per-fuel: 2.5
     idle-burn: 0.4
+    tier1: { rated-watts: 25000, tank-size: 64, warmup-seconds: 20 }
+    tier2: { rated-watts: 150000, tank-size: 256, warmup-seconds: 30 }
+    tier3: { rated-watts: 600000, tank-size: 1024, warmup-seconds: 60 }
   battery:
-    capacity-kwh: 50
-    rate-watts: 10000
+    tier1: { capacity-kwh: 13.5, rate-watts: 5000 }
+    tier2: { capacity-kwh: 100, rate-watts: 25000 }
+    tier3: { capacity-kwh: 1000, rate-watts: 250000 }
     # one-way efficiency (charging and discharging each lose this much)
     efficiency: 0.95
 

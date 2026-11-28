@@ -1,6 +1,7 @@
 package dev.mclectric.core;
 
 import dev.mclectric.core.generation.BatteryStorage;
+import dev.mclectric.core.generation.FuelGenerator;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -93,29 +94,44 @@ public final class Simulator {
      * discharge only to cover what primary generation can't, and charge from what it has spare.
      */
     private static final class Island {
-        double primary;
+        /** Available renewable (solar, wind, ...) and fuel-burning generation, W. */
+        double renew;
+        double fuel;
         double dischargeCap;
         double chargeCap;
         double demand;
         double sag = 1;
-        double primaryUtil;
+        double renewUtil;
+        double fuelUtil;
         double dischargeFrac;
         double chargeFrac;
 
+        /**
+         * Merit order: renewables first (free), then fuel generators, then batteries. Spare
+         * generation (renewables first) charges the batteries.
+         */
         void dispatch() {
-            if (demand <= primary) {
-                double charge = Math.min(primary - demand, chargeCap);
-                chargeFrac = chargeCap > 0 ? charge / chargeCap : 0;
-                primaryUtil = primary > 0 ? (demand + charge) / primary : 0;
-                sag = 1;
-            } else {
-                double discharge = Math.min(demand - primary, dischargeCap);
-                dischargeFrac = dischargeCap > 0 ? discharge / dischargeCap : 0;
-                primaryUtil = primary > 0 ? 1 : 0;
-                double supply = primary + discharge;
-                sag = supply >= demand * 0.999999 ? 1 : (demand > 0 ? supply / demand : 1);
-            }
+            double need = demand;
+            double r = Math.min(need, renew);
+            need -= r;
+            double f = Math.min(need, fuel);
+            need -= f;
+            double d = Math.min(need, dischargeCap);
+            need -= d;
+
+            double spareRenew = renew - r, spareFuel = fuel - f;
+            double charge = d > 0 ? 0 : Math.min(chargeCap, spareRenew + spareFuel);
+            double fromRenew = Math.min(charge, spareRenew);
+            double fromFuel = charge - fromRenew;
+
+            renewUtil = renew > 0 ? (r + fromRenew) / renew : 0;
+            fuelUtil = fuel > 0 ? (f + fromFuel) / fuel : 0;
+            dischargeFrac = dischargeCap > 0 ? d / dischargeCap : 0;
+            chargeFrac = chargeCap > 0 ? charge / chargeCap : 0;
+            sag = need <= demand * 1e-6 || demand <= 0 ? 1 : (demand - need) / demand;
         }
+
+        double supply() { return renew + fuel + dischargeCap; }
     }
 
     private record LitLight(Node light, double voltage, double watts) { }
@@ -233,7 +249,8 @@ public final class Simulator {
         }
 
         boolean isCoupler(Node n) {
-            return n.type() == NodeType.TRANSFORMER || n.type() == NodeType.TRANSFER_SWITCH;
+            return n.type() == NodeType.TRANSFORMER || n.type() == NodeType.TRANSFER_SWITCH
+                    || n.type() == NodeType.CHARGER;
         }
 
         /** The terminal a link lands on at its downstream end. */
@@ -256,7 +273,7 @@ public final class Simulator {
             int next = 0;
             for (Node n : g.nodes()) {
                 if (!n.type().isBusMember()) continue;
-                if (n.type() == NodeType.TRANSFORMER) {
+                if (n.type() == NodeType.TRANSFORMER || n.type() == NodeType.CHARGER) {
                     termIn.put(n.id(), next++);
                     termOut.put(n.id(), next++);
                 } else if (n.type() == NodeType.TRANSFER_SWITCH) {
@@ -289,7 +306,7 @@ public final class Simulator {
                     case GENERATOR -> busIn(n).gens.add(n);
                     case POLE -> busIn(n).poles.add(n);
                     case PANEL -> busIn(n).panels.add(n);
-                    case TRANSFORMER, TRANSFER_SWITCH -> {
+                    case TRANSFORMER, TRANSFER_SWITCH, CHARGER -> {
                         busFeed(n).trIn.add(n);
                         busOut(n).trOut.add(n);
                     }
@@ -359,6 +376,21 @@ public final class Simulator {
                         }
                         tr.secondaryVoltage = vin;
                         v = Math.max(v, vin);
+                        continue;
+                    }
+                    if (t.type() == NodeType.CHARGER) {
+                        // A charger accepts household voltage and outputs whatever its batteries need.
+                        if (over(vin, t.ratedVoltage())) {
+                            burn(t, vin, fmtV(vin) + " into a " + fmtV(t.ratedVoltage()) + " battery charger");
+                            continue;
+                        }
+                        double vout = 0;
+                        for (Node gen : bus.gens) {
+                            if (BatteryStorage.is(gen) && !gen.burnt()) vout = Math.max(vout, gen.generator().outputVoltage());
+                        }
+                        if (vout <= 0) continue;
+                        tr.secondaryVoltage = vout;
+                        v = Math.max(v, vout);
                         continue;
                     }
                     TransformerState ts = t.transformer();
@@ -796,12 +828,15 @@ public final class Simulator {
                 if (b.loop || b.voltage <= 0) continue;
                 b.island = ufFind(ip, b.index);
                 Island is = islands.computeIfAbsent(b.island, x -> new Island());
+                boolean floating = chargerLive(b);
                 for (Node gen : b.gens) {
                     if (BatteryStorage.is(gen)) {
-                        if (producing(gen)) is.dischargeCap += availableOf(gen);
-                        if (canCharge(gen)) is.chargeCap += cfg.batteryRateWatts;
+                        // A battery on a live charger floats: it charges, it doesn't discharge.
+                        if (producing(gen) && !floating) is.dischargeCap += availableOf(gen);
+                        if (canCharge(gen)) is.chargeCap += cfg.batteryRateWatts(gen.generator().tier());
                     } else if (producing(gen)) {
-                        is.primary += availableOf(gen);
+                        if (FuelGenerator.is(gen.generator().typeId())) is.fuel += availableOf(gen);
+                        else is.renew += availableOf(gen);
                     }
                 }
                 boolean liveParent = false;
@@ -815,7 +850,7 @@ public final class Simulator {
                 Island is = e.getValue();
                 is.dispatch();
                 sag.put(e.getKey(), is.sag);
-                totalSupply += is.primary + is.dischargeCap;
+                totalSupply += is.supply();
                 totalDemand += is.demand;
             }
 
@@ -829,14 +864,16 @@ public final class Simulator {
                     NodeReport r = rep(gen);
                     r.availableWatts = availableOf(gen);
                     if (BatteryStorage.is(gen)) {
-                        finalizeBattery(gen, r, b.loop ? null : is, v);
+                        finalizeBattery(gen, r, b.loop ? null : is, v, chargerLive(b));
                         continue;
                     }
                     if (b.loop) { r.status = NodeStatus.LOOP_FAULT; continue; }
                     if (!producing(gen)) { r.status = NodeStatus.IDLE; continue; }
                     r.status = NodeStatus.POWERED;
                     r.voltage = v;
-                    r.deliveredWatts = r.availableWatts * (is == null ? 0 : is.primaryUtil);
+                    double util = is == null ? 0
+                            : FuelGenerator.is(gen.generator().typeId()) ? is.fuelUtil : is.renewUtil;
+                    r.deliveredWatts = r.availableWatts * util;
                     r.watts = r.deliveredWatts;
                     r.current = v > 0 ? r.deliveredWatts / v : 0;
                 }
@@ -900,19 +937,28 @@ public final class Simulator {
         boolean canCharge(Node bat) {
             GeneratorState gs = bat.generator();
             return !bat.burnt() && !GeneratorState.OFF.equals(gs.mode())
-                    && gs.storedKwh() < cfg.batteryCapacityKwh - 1e-6;
+                    && gs.storedKwh() < cfg.batteryCapacityKwh(gs.tier()) - 1e-6;
+        }
+
+        /** True when a live battery charger feeds this bus. */
+        boolean chargerLive(Bus b) {
+            for (Edge e : b.parents) {
+                Node c = e.transformer();
+                if (c.type() == NodeType.CHARGER && !c.burnt() && !e.bus().loop && e.bus().voltage > 0) return true;
+            }
+            return false;
         }
 
         /** Battery output for this solve (negative = charging) and its state of charge. */
-        void finalizeBattery(Node bat, NodeReport r, Island is, double v) {
+        void finalizeBattery(Node bat, NodeReport r, Island is, double v, boolean floating) {
             GeneratorState gs = bat.generator();
-            double cap = cfg.batteryCapacityKwh;
+            double cap = cfg.batteryCapacityKwh(gs.tier());
             double delivered = 0;
             if (is != null && v > 0) {
-                if (is.dischargeFrac > 0 && producing(bat)) {
+                if (is.dischargeFrac > 0 && producing(bat) && !floating) {
                     delivered = availableOf(bat) * is.dischargeFrac;
                 } else if (is.chargeFrac > 0 && canCharge(bat)) {
-                    delivered = -cfg.batteryRateWatts * is.chargeFrac;
+                    delivered = -cfg.batteryRateWatts(gs.tier()) * is.chargeFrac;
                 }
             }
             double kwh = gs.storedKwh();

@@ -55,6 +55,10 @@ public final class Node {
         return n;
     }
 
+    public static Node charger(BlockKey key, double ratedVoltage) {
+        return new Node(NodeType.CHARGER, key, ratedVoltage);
+    }
+
     public static Node transferSwitch(BlockKey key, double ratedVoltage) {
         return new Node(NodeType.TRANSFER_SWITCH, key, ratedVoltage);
     }

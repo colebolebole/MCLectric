@@ -129,7 +129,8 @@ public final class WireRendererImpl implements WireRenderer {
         double width = grid ? GRID_WIDTH : PREMISES_WIDTH;
         double sag = grid ? Math.min(1.5, length * 0.03) : 0.0;
         // A service drop into a panel is only drawn up to where it enters the house.
-        boolean entrance = down.type() == NodeType.PANEL || down.type() == NodeType.TRANSFER_SWITCH;
+        boolean entrance = down.type() == NodeType.PANEL || down.type() == NodeType.TRANSFER_SWITCH
+                || down.type() == NodeType.CHARGER;
         double tEnd = entrance ? visibleUntil(world, a, b, sag, down.key()) : 1.0;
         if (tEnd < 0.02) return parts;
         int segments = grid ? (int) Math.clamp(Math.ceil(length * tEnd / 3.0), 1, 10) : 1;

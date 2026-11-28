@@ -28,6 +28,9 @@ public interface GuiService extends SolveListener {
      */
     void openCircuitSelect(Player player, Node panel, IntConsumer onSelect);
 
+    /** The equipment catalog: every item by category, plus the starter kits. */
+    void openCatalog(Player player);
+
     /** Multi-line human readout of a node's state and live measurements. */
     List<Component> describe(Node node);
 

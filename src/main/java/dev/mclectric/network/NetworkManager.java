@@ -245,11 +245,23 @@ public final class NetworkManager implements Listener {
     public Node placeNode(Block block, McItem item) {
         BlockKey k = key(block);
         double defaultGenV = cfg.generatorVoltages.isEmpty() ? 230 : cfg.generatorVoltages.getLast();
+        if (item.isGenerator()) {
+            // House-scale backup units (Tier 1 gas generators and batteries) match the standard
+            // 120V house; everything else outputs 230V to feed a step-up transformer.
+            boolean houseBackup = item.tier() == 1
+                    && (item == McItem.GAS_GENERATOR || item == McItem.GRID_BATTERY);
+            Node gen = Node.generator(k, item.generatorTypeId(), houseBackup ? 120 : defaultGenV);
+            gen.generator().setTier(item.tier());
+            // Tier 1 fuelled generators come with a little fuel so they can be tried out straight away.
+            if (item == McItem.GAS_GENERATOR) gen.generator().setFuel(2);
+            if (item == McItem.OIL_GENERATOR) gen.generator().setFuel(1);
+            WorldState ws = state(k.world());
+            ws.graph.addNode(gen);
+            changed(ws);
+            return gen;
+        }
         Node node = switch (item) {
-            case SOLAR_PANEL, WIND_TURBINE, OIL_GENERATOR, COAL_GENERATOR, GRID_BATTERY ->
-                    Node.generator(k, item.generatorTypeId(), defaultGenV);
-            // A home standby generator matches the standard 120V house by default.
-            case GAS_GENERATOR -> Node.generator(k, item.generatorTypeId(), 120);
+            case BATTERY_CHARGER -> Node.charger(k, cfg.chargerRatedVoltage);
             case TRANSFER_SWITCH -> Node.transferSwitch(k, cfg.transferSwitchRatedVoltage);
             case UTILITY_POLE -> Node.pole(k);
             case TRANSFORMER_STEP_UP -> Node.transformer(k, 230, 7200, cfg.transformerDefaultKva);
@@ -262,9 +274,6 @@ public final class NetworkManager implements Listener {
             case LAMP_120, LAMP_230 -> Node.light(k, item.volts(), cfg.lightWatts);
             default -> throw new IllegalArgumentException(item + " is not placeable");
         };
-        // Fuelled generators come with a little fuel so they can be tried out straight away.
-        if (item == McItem.GAS_GENERATOR) node.generator().setFuel(2);
-        if (item == McItem.OIL_GENERATOR) node.generator().setFuel(1);
         WorldState ws = state(k.world());
         ws.graph.addNode(node);
         changed(ws);
@@ -347,7 +356,7 @@ public final class NetworkManager implements Listener {
      */
     public double addFuel(Node gen, double units) {
         if (gen.generator() == null || !(s.generators.get(gen.generator().typeId()) instanceof FuelGenerator fg)) return 0;
-        double room = Math.max(0, fg.tankUnits() - gen.generator().fuel());
+        double room = Math.max(0, fg.tankUnits(gen.generator().tier()) - gen.generator().fuel());
         double add = Math.min(room, units);
         if (add <= 0) return 0;
         gen.generator().setFuel(gen.generator().fuel() + add);
@@ -495,7 +504,7 @@ public final class NetworkManager implements Listener {
                 Integer since = ws.starting.putIfAbsent(n.id(), now);
                 if (since == null) {
                     engineSound(world, n, Sound.BLOCK_PISTON_EXTEND, 0.6f);
-                } else if (now - since >= fg.warmupSeconds() * 20) {
+                } else if (now - since >= fg.warmupSeconds(gs.tier()) * 20) {
                     ws.starting.remove(n.id());
                     gs.setRunning(true);
                     ws.unsaved = true;
@@ -526,7 +535,7 @@ public final class NetworkManager implements Listener {
             if (!(s.generators.get(n.generator().typeId()) instanceof FuelGenerator fg)) continue;
             GeneratorState gs = n.generator();
             double before = gs.fuel();
-            gs.setFuel(before - fg.burn(result.node(n.id()).deliveredWatts, dt));
+            gs.setFuel(before - fg.burn(gs.tier(), result.node(n.id()).deliveredWatts, dt));
             ws.unsaved = true;
             if (before > 0 && gs.fuel() <= 0) {
                 gs.setRunning(false);

@@ -508,7 +508,7 @@ class SimulatorTest {
     private Node battery(double volts, double kwh) {
         Node b = add(Node.generator(key(3), "battery", volts));
         b.generator().setStoredKwh(kwh);
-        avail.put(b.id(), kwh > 0 ? cfg.batteryRateWatts : 0.0);
+        avail.put(b.id(), kwh > 0 ? cfg.batteryRateWatts(1) : 0.0);
         return b;
     }
 
@@ -582,15 +582,108 @@ class SimulatorTest {
 
     @Test
     void fuelGeneratorNeedsRunningEngineAndFuel() {
-        var gas = new dev.mclectric.core.generation.FuelGenerator("gas", "Gas", 8000, 15, 8, 3, 0.3);
+        var gas = gasType();
         Node n = Node.generator(key(1), "gas", 120);
         assertEquals(0, gas.outputWatts(null, n), 1e-9);
         n.generator().setRunning(true);
         assertEquals(0, gas.outputWatts(null, n), 1e-9, "no fuel");
         n.generator().setFuel(2);
         assertEquals(8000, gas.outputWatts(null, n), 1e-9);
-        assertEquals(1.0, gas.burn(8000, 15 * 60), 1e-9, "one can per 15 min at full load");
-        assertEquals(0.3, gas.burn(0, 15 * 60), 1e-9, "idle burn");
+        assertEquals(1.0, gas.burn(1, 8000, 15 * 60), 1e-9, "one 2 kWh can per 15 min at 8 kW");
+        assertEquals(0.3, gas.burn(1, 0, 15 * 60), 1e-9, "idle burn");
+    }
+
+    private static dev.mclectric.core.generation.FuelGenerator gasType() {
+        return new dev.mclectric.core.generation.FuelGenerator("gas", "Gas Generator", 2.0,
+                new dev.mclectric.core.generation.FuelGenerator.TierSpec[] {
+                        new dev.mclectric.core.generation.FuelGenerator.TierSpec(8_000, 8, 3),
+                        new dev.mclectric.core.generation.FuelGenerator.TierSpec(60_000, 64, 10),
+                        new dev.mclectric.core.generation.FuelGenerator.TierSpec(250_000, 256, 20)}, 0.3);
+    }
+
+    @Test
+    void tiersScaleOutputAndFuelUse() {
+        var gas = gasType();
+        Node t3 = Node.generator(key(1), "gas", 230);
+        t3.generator().setTier(3);
+        t3.generator().setRunning(true);
+        t3.generator().setFuel(10);
+        assertEquals(250_000, gas.outputWatts(null, t3), 1e-9);
+        assertTrue(gas.burn(3, 250_000, 60) > gas.burn(1, 8_000, 60) * 20, "big engines drink more");
+
+        var solar = new dev.mclectric.core.generation.SolarGenerator(400, 0.3, 0.15);
+        assertEquals(6_000, solar.ratedWatts(3), 1e-9);
+        var wind = new dev.mclectric.core.generation.WindGenerator(2500, 3, 12, 25);
+        assertEquals(10_000, wind.ratedWatts(2), 1e-9);
+        assertEquals(1000, cfg.batteryCapacityKwh(3), 1e-9);
+
+        Node legacyCoal = Node.generator(key(1), "coal", 230);
+        assertEquals(2, legacyCoal.generator().tier(), "old 150 kW coal plants load as Tier 2");
+        assertEquals(1, Node.generator(key(1), "gas", 120).generator().tier());
+    }
+
+    @Test
+    void meritOrderUsesRenewablesBeforeFuel() {
+        // Two plants on one bus: 5 kW of sun and a running 8 kW gas generator, 3 kW of load.
+        Node solar = gen(230, 5000);
+        Node gas = add(Node.generator(key(3), "gas", 230));
+        avail.put(gas.id(), 8000.0);
+        Node pole = add(Node.pole(key(5)));
+        Node t = transformer(230, 120);
+        Node panel = panel(120, 100, 30);
+        link(solar, pole);
+        link(gas, pole);
+        link(pole, t);
+        link(t, panel);
+        link(panel, lamp(120, 3000), 0, CableType.UNDERGROUND);
+
+        SimulationResult r = solve();
+        assertTrue(r.node(solar.id()).deliveredWatts > 2900, "solar carries the load");
+        assertEquals(0, r.node(gas.id()).deliveredWatts, 1e-6, "gas idles while the sun covers it");
+
+        avail.put(solar.id(), 1000.0); // clouds: solar can only give 1 kW
+        r = solve();
+        assertEquals(1000, r.node(solar.id()).deliveredWatts, 1e-6, "all the solar is used");
+        assertTrue(r.node(gas.id()).deliveredWatts > 1900, "gas makes up the rest");
+    }
+
+    @Test
+    void chargerKeepsBackupBatteryFullAndBatteryTakesOverInOutage() {
+        Node ats = add(Node.transferSwitch(key(2), 240));
+        Node utility = utilityInto(ats, 50_000);
+        Node t2 = g.nodes().stream().filter(n -> n.type() == NodeType.TRANSFORMER
+                && n.transformer().secondaryVoltage() == 120).findFirst().orElseThrow();
+        Node charger = add(Node.charger(key(2), 240));
+        link(t2, charger);
+        Node bat = battery(120, 5);
+        link(charger, bat);
+        link(bat, ats);
+        Node panel = panel(120, 100, 15);
+        link(ats, panel);
+        Node l = lamp(120, 60);
+        link(panel, l, 0, CableType.UNDERGROUND);
+
+        double before = bat.generator().storedKwh();
+        SimulationResult r = sim.solve(g, avail, 60);
+        assertFalse(ats.onBackup(), "utility is up");
+        assertEquals(NodeStatus.POWERED, r.node(l.id()).status);
+        assertTrue(r.node(bat.id()).deliveredWatts < 0, "charger charges the battery from the utility");
+        assertTrue(bat.generator().storedKwh() > before);
+
+        avail.put(utility.id(), 0.0); // outage: charger goes dead, battery is live on the backup input
+        r = solve();
+        assertTrue(ats.onBackup(), "transfers to the battery at once");
+        r = solve();
+        assertEquals(NodeStatus.POWERED, r.node(l.id()).status);
+        assertTrue(r.node(bat.id()).deliveredWatts > 50, "battery powers the house");
+    }
+
+    @Test
+    void chargerOnlyFeedsBatteries() {
+        Node charger = add(Node.charger(key(2), 240));
+        Node solarGen = gen(230, 100);
+        assertNotNull(LinkRules.validate(g, charger, solarGen, -1));
+        assertNotNull(LinkRules.validate(g, charger, panel(120, 100, 15), -1));
     }
 
     @Test
@@ -604,6 +697,7 @@ class SimulatorTest {
         assertEquals("Circuit 2", ps.circuitName(1));
         assertEquals("Garage", ps.setLabel(1, "§cGar§lage"), "formatting codes stripped");
         assertEquals(PanelState.MAX_LABEL, ps.setLabel(1, "x".repeat(60)).length(), "capped");
+        ps.setLabel(1, null);
 
         // Swapping the breaker keeps the circuit's name.
         ps.setCircuit(0, null);

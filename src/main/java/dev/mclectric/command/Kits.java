@@ -38,7 +38,7 @@ public enum Kits {
                     "Link panel -> each switch (pick a circuit for each), then switch -> lamps. "
                             + "A lamp can also go straight on a circuit to be always on.")),
     SOLAR("solar", "Solar farm with a battery to keep the lights on at night",
-            List.of(e(McItem.LINKING_TOOL, 1), e(McItem.SOLAR_PANEL, 8), e(McItem.GRID_BATTERY, 1),
+            List.of(e(McItem.LINKING_TOOL, 1), e(McItem.SOLAR_PANEL, 8), e(McItem.GRID_BATTERY_2, 1),
                     e(McItem.UTILITY_POLE, 2), e(McItem.TRANSFORMER_STEP_UP, 1), e(McItem.CABLE_OVERHEAD, 24)),
             List.of("Place the solar panels in full sun and a pole in the middle of them.",
                     "Link every solar panel -> the pole, and the Grid Battery -> the pole.",
@@ -77,26 +77,49 @@ public enum Kits {
                     "Right-click the generator: leave it on AUTO and refuel it with Gas Cans. When utility power "
                             + "fails it starts by itself, and the switch moves the house onto it.")),
     BATTERY("battery", "Grid batteries that charge from surplus and cover shortfalls",
-            List.of(e(McItem.LINKING_TOOL, 1), e(McItem.GRID_BATTERY, 2), e(McItem.TRANSFORMER_STEP_UP, 1),
+            List.of(e(McItem.LINKING_TOOL, 1), e(McItem.GRID_BATTERY_2, 2), e(McItem.TRANSFORMER_STEP_UP, 1),
                     e(McItem.UTILITY_POLE, 1), e(McItem.CABLE_OVERHEAD, 16)),
-            List.of("Place the batteries and a pole beside them; link each battery -> pole.",
+            List.of("Place the Tier 2 batteries and a pole beside them; link each battery -> pole.",
                     "Link pole -> Step-Up (230V -> 7.2kV) -> your 7.2kV grid.",
                     "Batteries charge from any spare generation on that grid and discharge when demand is higher.",
-                    "Or set a battery to 120V (right-click it) and link it straight into a transfer switch's "
-                            + "backup input for an instant, silent backup.")),
-    COAL("coal", "Coal power plant (150 kW) feeding a transmission line",
-            List.of(e(McItem.LINKING_TOOL, 1), e(McItem.COAL_GENERATOR, 1), e(McItem.TRANSFORMER_TRANSMISSION_UP, 1),
-                    v(Material.COAL_BLOCK, 16), e(McItem.CABLE_HIGH_VOLTAGE, 32)),
-            List.of("Place the Coal Power Plant and link it -> the Transmission Step-Up (230V -> 138kV).",
-                    "Right-click the plant: set it to ON and add coal (coal blocks are worth 9).",
-                    "Point hoppers into the plant to feed it automatically.",
-                    "It takes 30 s to start. Run High-Voltage Cable from the step-up to a substation.")),
+                    "For a single house's backup, use the battery-backup kit instead.")),
+    BATTERY_BACKUP("battery-backup", "Home battery + charger + transfer switch: silent, instant backup",
+            List.of(e(McItem.LINKING_TOOL, 1), e(McItem.GRID_BATTERY, 1), e(McItem.BATTERY_CHARGER, 1),
+                    e(McItem.TRANSFER_SWITCH, 1), e(McItem.CABLE_OVERHEAD, 8)),
+            List.of("Linking tool in DISCONNECT mode: right-click the house's step-down, then its panel.",
+                    "Place the Transfer Switch (a sign) by the panel. CONNECT mode: link step-down -> transfer "
+                            + "switch (MAIN input), then transfer switch -> panel.",
+                    "Place the Battery Charger and the Tier 1 battery (120V by default).",
+                    "Link step-down -> charger, charger -> battery: the charger keeps it full from utility power.",
+                    "Link battery -> transfer switch (BACKUP input). When the utility fails the switch moves the "
+                            + "house onto the battery at once; when power returns the charger refills it.")),
+    POWER_PLANT("power-plant", "Mixed power plant: solar, wind, gas and storage exporting at 138 kV",
+            List.of(e(McItem.LINKING_TOOL, 1), e(McItem.SOLAR_PANEL_2, 8), e(McItem.WIND_TURBINE_2, 2),
+                    e(McItem.GAS_GENERATOR_2, 2), e(McItem.GRID_BATTERY_2, 1), e(McItem.UTILITY_POLE, 8),
+                    e(McItem.TRANSFORMER_TRANSMISSION_UP, 1), e(McItem.GAS_CAN, 64), e(McItem.CABLE_HIGH_VOLTAGE, 96),
+                    e(McItem.CABLE_OVERHEAD, 32)),
+            List.of("A power plant is just many generators joined together: place them in one area "
+                    + "(all output 230V by default).",
+                    "Link every solar panel, turbine, gas generator and the battery -> one pole (the plant bus).",
+                    "Link that pole -> the Transmission Step-Up (230V -> 138kV), then string High-Voltage "
+                            + "Cable on towers to a substation near your towns.",
+                    "Set the gas generators to ON. The grid uses solar and wind first, gas only for the rest, "
+                            + "and the battery covers what's left - many plants can feed the same grid.",
+                    "Refuel the gas generators with Gas Cans (right-click them).")),
+    COAL("coal", "Coal plant: two Tier 2 coal generators (300 kW) on a transmission line",
+            List.of(e(McItem.LINKING_TOOL, 1), e(McItem.COAL_GENERATOR_2, 2), e(McItem.UTILITY_POLE, 1),
+                    e(McItem.TRANSFORMER_TRANSMISSION_UP, 1), v(Material.COAL_BLOCK, 32), e(McItem.CABLE_HIGH_VOLTAGE, 32)),
+            List.of("Place the coal generators and a pole; link each generator -> pole -> Transmission Step-Up "
+                    + "(230V -> 138kV).",
+                    "Right-click each generator: set it to ON and add coal (coal blocks are worth 9).",
+                    "Point hoppers into the generators to feed them automatically.",
+                    "They take 30 s to start. Run High-Voltage Cable from the step-up to a substation.")),
     OIL("oil", "Oil (diesel) generator for large backup or peaking power",
             List.of(e(McItem.LINKING_TOOL, 1), e(McItem.OIL_GENERATOR, 1), e(McItem.TRANSFORMER_STEP_UP, 1),
                     e(McItem.OIL_BARREL, 8), e(McItem.CABLE_OVERHEAD, 16)),
             List.of("Place the Oil Generator and link it -> a Step-Up (230V -> 7.2kV) -> your grid.",
                     "Right-click it and refuel with Oil Barrels.",
-                    "Set it to ON to add 25 kW to the grid, or wire it to a transfer switch's backup input "
+                    "Set it to ON to add 15 kW to the grid, or wire it to a transfer switch's backup input "
                             + "and leave it on AUTO."));
 
     /** One item in a kit: either an MCLectric item or a vanilla material. */

@@ -125,12 +125,12 @@ public final class DeviceScreens {
                                        boolean starting) {
         var gs = n.generator();
         String title = switch (fg.id()) {
-            case "coal" -> "Coal Plant";
+            case "coal" -> "Coal Gen";
             case "oil" -> "Oil Gen";
             default -> "Gas Gen";
         };
-        Screen s = Screen.titled(title, Simulator.fmtV(gs.outputVoltage()));
-        double fuelFrac = fg.tankUnits() <= 0 ? 0 : gs.fuel() / fg.tankUnits();
+        Screen s = Screen.titled(title + " T" + gs.tier(), Simulator.fmtV(gs.outputVoltage()));
+        double fuelFrac = fg.tankUnits(gs.tier()) <= 0 ? 0 : gs.fuel() / fg.tankUnits(gs.tier());
         if (n.burnt()) {
             return s.tone(Screen.Tone.FAULT).big("DEAD", NamedTextColor.RED)
                     .line("Burnt out", NamedTextColor.RED).line("Break and replace", DIM);
@@ -149,10 +149,10 @@ public final class DeviceScreens {
         s.line(Component.text("Fuel ", DIM).append(Screen.bar(fuelFrac, 8,
                 fuelFrac < 0.2 ? NamedTextColor.RED : fuelFrac < 0.5 ? NamedTextColor.YELLOW : NamedTextColor.GREEN)));
         if (gs.running()) {
-            double mins = fg.minutesLeft(gs.fuel(), r.deliveredWatts);
+            double mins = fg.minutesLeft(gs.tier(), gs.fuel(), r.deliveredWatts);
             s.line(Double.isFinite(mins) ? String.format(Locale.ROOT, "%.0f min left", mins) : "", DIM);
         } else {
-            s.line("Rated " + kw(fg.ratedWatts()), DIM);
+            s.line("Rated " + kw(fg.ratedWatts(n)), DIM);
         }
         return s;
     }
@@ -161,8 +161,8 @@ public final class DeviceScreens {
 
     public static Screen battery(Node n, NodeReport r, dev.mclectric.core.generation.BatteryStorage bat) {
         var gs = n.generator();
-        Screen s = Screen.titled("Battery", gs.mode());
-        double frac = bat.capacityKwh() <= 0 ? 0 : gs.storedKwh() / bat.capacityKwh();
+        Screen s = Screen.titled("Battery T" + gs.tier(), gs.mode());
+        double frac = bat.capacityKwh(n) <= 0 ? 0 : gs.storedKwh() / bat.capacityKwh(n);
         if (n.burnt()) {
             return s.tone(Screen.Tone.FAULT).big("DEAD", NamedTextColor.RED)
                     .line("Burnt out", NamedTextColor.RED).line("Break and replace", DIM);
@@ -177,7 +177,7 @@ public final class DeviceScreens {
         }
         s.big(Math.round(frac * 100) + "%", frac < 0.15 ? NamedTextColor.RED : NamedTextColor.WHITE);
         s.line(Screen.bar(frac, 10, frac < 0.15 ? NamedTextColor.RED : frac < 0.5 ? NamedTextColor.YELLOW : NamedTextColor.GREEN));
-        s.line(String.format(Locale.ROOT, "%.1f / %.0f kWh", gs.storedKwh(), bat.capacityKwh()), DIM);
+        s.line(String.format(Locale.ROOT, "%.1f / %.0f kWh", gs.storedKwh(), bat.capacityKwh(n)), DIM);
         return s;
     }
 

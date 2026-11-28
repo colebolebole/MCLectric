@@ -15,10 +15,15 @@ public final class LinkRules {
     private static final Map<NodeType, Set<NodeType>> ALLOWED = new EnumMap<>(NodeType.class);
 
     static {
-        ALLOWED.put(NodeType.GENERATOR, EnumSet.of(NodeType.POLE, NodeType.TRANSFORMER, NodeType.TRANSFER_SWITCH));
-        ALLOWED.put(NodeType.POLE, EnumSet.of(NodeType.POLE, NodeType.TRANSFORMER, NodeType.TRANSFER_SWITCH, NodeType.PANEL));
-        ALLOWED.put(NodeType.TRANSFORMER, EnumSet.of(NodeType.POLE, NodeType.TRANSFORMER, NodeType.TRANSFER_SWITCH, NodeType.PANEL));
+        ALLOWED.put(NodeType.GENERATOR, EnumSet.of(NodeType.POLE, NodeType.TRANSFORMER, NodeType.TRANSFER_SWITCH,
+                NodeType.CHARGER));
+        ALLOWED.put(NodeType.POLE, EnumSet.of(NodeType.POLE, NodeType.TRANSFORMER, NodeType.TRANSFER_SWITCH,
+                NodeType.CHARGER, NodeType.PANEL));
+        ALLOWED.put(NodeType.TRANSFORMER, EnumSet.of(NodeType.POLE, NodeType.TRANSFORMER, NodeType.TRANSFER_SWITCH,
+                NodeType.CHARGER, NodeType.PANEL));
         ALLOWED.put(NodeType.TRANSFER_SWITCH, EnumSet.of(NodeType.PANEL));
+        // A charger feeds batteries (generator nodes of type "battery"), checked in validate().
+        ALLOWED.put(NodeType.CHARGER, EnumSet.of(NodeType.GENERATOR));
         ALLOWED.put(NodeType.PANEL, EnumSet.of(NodeType.SWITCH, NodeType.LIGHT));
         ALLOWED.put(NodeType.SWITCH, EnumSet.of(NodeType.LIGHT));
         ALLOWED.put(NodeType.LIGHT, EnumSet.noneOf(NodeType.class));
@@ -54,6 +59,10 @@ public final class LinkRules {
             return "A " + pretty(up.type()) + " cannot feed a " + pretty(down.type()) + ".";
         }
         if (graph.linkBetween(up.id(), down.id()).isPresent()) return "These are already connected.";
+        if (down.type() == NodeType.GENERATOR
+                && !dev.mclectric.core.generation.BatteryStorage.is(down)) {
+            return "A charger can only charge a Grid Battery.";
+        }
         if (up.type() == NodeType.PANEL) {
             PanelState p = up.panel();
             if (circuit < 0 || circuit >= p.slotCount()) return "Select a circuit in the panel first.";
@@ -80,6 +89,7 @@ public final class LinkRules {
             case POLE -> "pole";
             case TRANSFORMER -> "transformer";
             case TRANSFER_SWITCH -> "transfer switch";
+            case CHARGER -> "battery charger";
             case PANEL -> "panel";
             case SWITCH -> "switch";
             case LIGHT -> "light";

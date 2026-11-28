@@ -18,10 +18,13 @@ The jar is written to `build/libs/MCLectric-<version>.jar`. Drop it into the ser
 
 | Item | Block | Role |
 |---|---|---|
-| Solar Panel | daylight detector | Up to 400 W, following the sun. Rain cuts output to 30 %, a thunderstorm to 15 %. Needs open sky. |
-| Wind Turbine | lightning rod | Up to 2.5 kW. Stronger higher up and in storms; nearby blocks rob it of wind; it feathers above 25 m/s. |
-| Gas / Oil Generator, Coal Power Plant | smoker / blast furnace / furnace | 8 kW / 25 kW / 150 kW on fuel (Gas Cans / Oil Barrels / coal; hoppers can feed them). Modes AUTO / ON / OFF, with warm-up times of 3 s / 8 s / 30 s. |
-| Grid Battery | lodestone | 50 kWh, 10 kW. Charges from surplus generation, discharges to cover shortfalls; modes AUTO / CHARGE / OFF. |
+| Solar Panel (Tier 1/2/3) | daylight detector | 400 W / 1.6 kW / 6 kW, following the sun. Rain cuts output to 30 %, a thunderstorm to 15 %. Needs open sky. |
+| Wind Turbine (Tier 1/2/3) | lightning rod | 2.5 / 10 / 40 kW. Stronger higher up and in storms; nearby blocks rob it of wind; it feathers above 25 m/s. |
+| Gas / Oil / Coal Generator (Tier 1/2/3) | smoker / blast furnace / furnace | Gas 8 / 60 / 250 kW, oil 15 / 100 / 400 kW, coal 25 / 150 / 600 kW, burning Gas Cans / Oil Barrels / coal (hoppers can feed them). Modes AUTO / ON / OFF. |
+| Grid Battery (Tier 1/2/3) | lodestone | 13.5 / 100 / 1000 kWh. Charges from surplus generation, discharges to cover shortfalls; modes AUTO / CHARGE / OFF. |
+| Battery Charger | waxed cut copper | Charges batteries from utility power (one-way); lets a battery on a transfer switch stay full until an outage. |
+
+Tier 1 is house-scale; Tiers 2–3 are for power plants, which are simply many generators linked together. Several plants of any mix can feed one grid; solar and wind are dispatched first, then fuel, then batteries. Open the **equipment catalog** with `/mcl menu`.
 | Automatic Transfer Switch | dark oak sign | Utility on the main input, generator or battery on the backup input, output to a panel. Starts the generator and transfers when the utility fails, then transfers back when it returns. |
 | Utility Pole Insulator | end rod | Junction for line segments. Carries any voltage. Lightning can burn it out. |
 | Step-Up / Step-Down Transformer | iron block | Output = input × secondary/primary. Taps (120 V / 230 V / 7.2 kV / 14.4 kV) and kVA size are set in its GUI while de-energized. A status screen on the side facing whoever placed it shows taps, load, voltages and heat. |
@@ -82,6 +85,7 @@ The grid is solved once per second, and again right away after any change.
 | Command | Permission | |
 |---|---|---|
 | `/mclectric` | — | Clickable help. |
+| `/mclectric menu` | — | Equipment catalog window (also: sneak + right-click air with the linking tool). Admins take items; others see recipes. |
 | `/mclectric kits` / `guide <kit>` | — | Ready-made grids (starter, home, solar, wind, neighborhood, transmission, backup, battery, coal, oil) and their build steps. |
 | `/mclectric kit <kit> [players]` | `mclectric.admin` | Hand out everything for a grid, plus its build steps. |
 | `/mclectric get <item> [amount]` | `mclectric.admin` | Give yourself items (`/mclectric items` lists the ids). |

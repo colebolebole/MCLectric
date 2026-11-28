@@ -41,8 +41,23 @@ The jar appears in `build\libs\`.
 
 ## Part 2 — Getting the parts
 
+### Easiest: the equipment catalog
+Type **`/mcl menu`**, or **sneak + right-click the air** while holding the linking tool, to open the catalog window. Everything is sorted into categories:
+- Solar & Wind
+- Fuel Generators
+- Storage & Backup
+- Lines & Transformers
+- Home Wiring
+- Breakers
+- Tools
+- Starter Kits
+
+How it works:
+- **Admins** click an item to take it: **left-click for 1**, **right-click for 8**, **shift-click for a full stack**. Clicking a kit hands out the whole kit with its build steps.
+- **Everyone else** sees each item's **crafting recipe** in its tooltip; clicking prints it in chat.
+
 ### Fastest: starter kits
-Type `/mcl kits` for a clickable list. Each kit holds **everything for one kind of grid**, and its build steps are printed in chat when you receive it.
+Type `/mcl kits` for a clickable list (or use the catalog's Starter Kits page). Each kit holds **everything for one kind of grid**, and its build steps are printed in chat when you receive it.
 
 | Kit | What it builds |
 |---|---|
@@ -53,9 +68,11 @@ Type `/mcl kits` for a clickable list. Each kit holds **everything for one kind 
 | `neighborhood` | Substation + distribution poles for several houses |
 | `transmission` | Long-range 138 kV line from a plant to a town |
 | `backup` | Gas generator + automatic transfer switch for a house |
-| `battery` | Grid batteries |
-| `coal` | 150 kW coal power plant on a transmission line |
-| `oil` | 25 kW oil (diesel) generator |
+| `battery-backup` | Home battery + charger + transfer switch: silent, instant backup |
+| `battery` | Tier 2 grid batteries |
+| `power-plant` | Mixed solar + wind + gas + battery plant exporting at 138 kV |
+| `coal` | Two Tier 2 coal generators (300 kW) on a transmission line |
+| `oil` | Tier 1 oil (diesel) generator |
 
 ```
 /mcl kit starter             get the starter kit (admins)
@@ -96,10 +113,13 @@ Every recipe is shaped. Letters: **I** iron ingot, **C** copper ingot, **G** gla
 | Underground Cable | `WCW` | 4 |
 | High-Voltage Cable | `III` / `CCC` / `III` | 8 |
 | Lineman's Linking Tool | ` IC` / ` SI` / `S  ` | 1 |
-| Gas Generator | `III` / `I▣I` / `CRC` (▣ = furnace) | 1 |
-| Oil Generator | `III` / `I▣I` / `IXI` (▣ = blast furnace) | 1 |
-| Coal Power Plant | `KKK` / `K▣K` / `KXK` (K = bricks, ▣ = furnace) | 1 |
-| Grid Battery | `ICI` / `XXX` / `ICI` | 1 |
+| Gas Generator (Tier 1) | `III` / `I▣I` / `CRC` (▣ = furnace) | 1 |
+| Oil Generator (Tier 1) | `III` / `I▣I` / `IXI` (▣ = blast furnace) | 1 |
+| Coal Generator (Tier 1) | `KKK` / `K▣K` / `KXK` (K = bricks, ▣ = furnace) | 1 |
+| Grid Battery (Tier 1) | `ICI` / `XXX` / `ICI` | 1 |
+| Battery Charger | `CRC` / `IXI` / `CQC` | 1 |
+| **Any Tier 2 generator** | `A.A` / `.D.` / `A.A`: four Tier 1 of the same kind + a diamond | 1 |
+| **Any Tier 3 generator** | `A.A` / `.N.` / `A.A`: four Tier 2 of the same kind + a netherite ingot | 1 |
 | Automatic Transfer Switch | `ILI` / `CRC` / `III` (L = lever) | 1 |
 | Gas Can | ` I ` / `I●I` / `III` (● = coal) | 2 |
 | Oil Barrel | `I▤I` / `I▤I` / `III` (▤ = dried kelp block) | 1 |
@@ -295,20 +315,42 @@ Transmission lines also span twice as far, so you need half the towers.
 
 ---
 
-## Part 6 — Fuel generators, batteries and backup power
+## Part 6 — Generators, power plants, batteries and backup power
+
+### Generator tiers
+Every kind of generator comes in **three tiers**:
+- **Tier 1** is house-scale, the kind you'd use to keep a home lit in a blackout.
+- **Tiers 2 and 3** are sized for power plants.
+
+Any tier works anywhere. Craft a higher tier from four of the tier below plus a diamond (Tier 2) or a netherite ingot (Tier 3).
+
+| | Tier 1 | Tier 2 | Tier 3 |
+|---|---|---|---|
+| Solar Panel (daylight detector) | 400 W | 1.6 kW | 6 kW |
+| Wind Turbine (lightning rod) | 2.5 kW | 10 kW | 40 kW |
+| Gas Generator (smoker), burns Gas Cans | 8 kW · tank 8 · starts in 3 s | 60 kW · 64 · 10 s | 250 kW · 256 · 20 s |
+| Oil Generator (blast furnace), burns Oil Barrels | 15 kW · tank 8 · 5 s | 100 kW · 64 · 15 s | 400 kW · 256 · 30 s |
+| Coal Generator (furnace), burns coal (block = 9) | 25 kW · tank 64 · 20 s | 150 kW · 256 · 30 s | 600 kW · 1024 · 60 s |
+| Grid Battery (lodestone) | 13.5 kWh · 5 kW | 100 kWh · 25 kW | 1000 kWh · 250 kW |
+
+- **Default output:** Tier 1 gas generators and Tier 1 batteries output **120 V** to match a house. Everything else outputs **230 V**, ready for a step-up transformer.
+- **Fuel energy:** each fuel item holds a fixed amount: a Gas Can is 2 kWh, an Oil Barrel 8 kWh, one coal 2.5 kWh. So bigger tiers go through fuel faster.
+
+### Power plants
+A power plant is simply **many generators in one place**, of any mix: solar, wind, gas, coal and batteries.
+1. Link them all to one pole (the plant's bus).
+2. Link the pole into a step-up: **Transmission Step-Up** for long range, or the **7.2 kV Step-Up** for a nearby neighbourhood.
+3. Run the line to where the power is needed.
+
+**Many plants can feed the same grid** from different places. The grid always dispatches them in **merit order**:
+1. **Solar and wind first**, because they're free.
+2. **Fuel generators** only make up what the renewables can't, so fuel lasts longer on sunny, windy days.
+3. **Batteries** cover whatever is still missing.
+
+Spare generation charges the batteries. `/mcl kit power-plant` builds a mixed solar + wind + gas + battery plant exporting at 138 kV.
 
 ### Fuel generators
 Unlike sun and wind, these run whenever you want, as long as you keep them fuelled.
-
-| | Gas Generator | Oil Generator | Coal Power Plant |
-|---|---|---|---|
-| Block | smoker | blast furnace | furnace |
-| Output | 8 kW | 25 kW | 150 kW |
-| Fuel | Gas Can | Oil Barrel | coal / charcoal (coal block = 9) |
-| One fuel item lasts (full load) | 15 min | 20 min | 1 min |
-| Tank | 8 cans | 16 barrels | 128 coal |
-| Start-up time | 3 s | 8 s | 30 s |
-| Default output | 120 V | 230 V | 230 V |
 
 Right-click a generator to open its window:
 - **Fuel gauge:** click it with fuel on your cursor, shift-click fuel in your inventory, or press **Refuel from inventory**.
@@ -321,7 +363,7 @@ Right-click a generator to open its window:
 Its front shows a live screen with output, fuel bar and minutes left. Running generators light up and smoke. **Hoppers** pointed into a generator feed its fuel tank, so a coal plant can run off a chest of coal. Fuel use follows the load: an idle engine still burns 30–40 % of full-load fuel.
 
 ### Grid batteries
-A **Grid Battery** (lodestone) stores 50 kWh and charges or discharges at up to 10 kW. It works like real grid storage:
+A **Grid Battery** (lodestone; sizes in the tier table above) works like real grid storage:
 - When generation exceeds demand, the surplus **charges** the battery.
 - When demand exceeds generation, the battery **discharges** to cover the gap before anything browns out.
 - Modes:
@@ -329,7 +371,13 @@ A **Grid Battery** (lodestone) stores 50 kWh and charges or discharges at up to 
   - **CHARGE** charges only, holding a full reserve for emergencies.
   - **OFF** disconnects it.
 
-Wire batteries like any generator: battery → pole or step-up → grid. The `solar` kit pairs eight solar panels with a battery, so the lights stay on at night.
+Wire batteries like any generator: battery → pole or step-up → grid. The `solar` kit pairs eight solar panels with a Tier 2 battery, so the lights stay on at night.
+
+### Battery Charger
+A **Battery Charger** (waxed cut copper) charges batteries from a supply that can't otherwise reach them. Link power **into** the charger (a step-down, pole, transformer, even solar), then link the charger → battery.
+- **While its input is live**, it keeps the battery charged. The battery floats: it charges but doesn't discharge.
+- **When the input dies**, the charger goes dark, the battery is on its own, and it can never backfeed through the charger.
+- It accepts household voltages (up to 240 V) and outputs whatever the battery needs.
 
 ### Automatic Transfer Switch: backup power for a house
 A transfer switch (a dark sign) sits between a house's power and its panel:
@@ -352,7 +400,25 @@ To set it up (or use `/mcl kit backup`, which prints these steps):
 4. Link gas generator → transfer switch. Generators always land on the **backup** input.
 5. Link transfer switch → panel, then refuel the generator.
 
-> **Battery backup:** link a Grid Battery (set to 120 V) to the backup input instead. It's live instantly, so the switch transfers with no start-up delay, but it only recharges when the utility side can reach it.
+### Silent battery backup (charger + battery + transfer switch)
+Use a Tier 1 battery instead of a generator, kept full by a charger:
+
+```
+                 ┌──────────────► MAIN input    ┐
+ step-down ──────┤                              ├─ Transfer Switch ──► Panel
+ (utility)       └─► Charger ──► Battery ──► BACKUP input ┘
+```
+
+1. Link step-down → transfer switch (main input), and transfer switch → panel.
+2. Link step-down → **Battery Charger** → **Grid Battery (Tier 1, 120 V)**.
+3. Link battery → transfer switch (backup input).
+
+How it behaves:
+- **While the utility is up**, the house runs on it and the charger keeps the battery full.
+- **When it fails**, the battery is already live, so the switch moves the house onto it **instantly**, with no warm-up.
+- **When power returns**, the switch goes back to main and the charger refills the battery.
+
+`/mcl kit battery-backup` hands out the parts and these steps.
 
 ---
 
@@ -489,6 +555,7 @@ Edit `plugins/MCLectric/config.yml`, then run `/mcl reload`. Item materials and 
 | Command | Who | Does |
 |---|---|---|
 | `/mcl` | anyone | Clickable help |
+| `/mcl menu` | anyone | Equipment catalog window (admins take items, others see recipes) |
 | `/mcl kits` | anyone | List the starter kits |
 | `/mcl guide <kit>` | anyone | Step-by-step build instructions |
 | `/mcl items` | anyone | Clickable list of item ids |

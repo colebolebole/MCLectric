@@ -103,7 +103,7 @@ public final class TurbineAnimatorImpl implements TurbineAnimator {
     private double omegaFor(Node node, SimulationResult result) {
         if (node.burnt()) return 0;
         GeneratorType type = s.generators.get(WindGenerator.ID);
-        double rated = type == null ? 0 : type.ratedWatts();
+        double rated = type == null ? 0 : type.ratedWatts(node);
         if (rated <= 0) return 0;
         double ratio = result.node(node.id()).availableWatts / rated;
         ratio = Math.max(0, Math.min(1, ratio));

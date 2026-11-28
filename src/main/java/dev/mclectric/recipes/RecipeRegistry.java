@@ -5,6 +5,7 @@ import dev.mclectric.items.McItem;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.inventory.RecipeChoice;
 import org.bukkit.inventory.ShapedRecipe;
 
 import java.util.ArrayList;
@@ -32,7 +33,12 @@ public final class RecipeRegistry {
             Map.entry('D', Material.DIAMOND),
             Map.entry('M', Material.STRING));
 
-    private record Def(McItem item, int yield, String[] shape, Map<Character, Material> extra) { }
+    private record Def(McItem item, int yield, String[] shape, Map<Character, Material> extra,
+                       Map<Character, McItem> custom) {
+        Def(McItem item, int yield, String[] shape, Map<Character, Material> extra) {
+            this(item, yield, shape, extra, Map.of());
+        }
+    }
 
     private final Services s;
 
@@ -50,6 +56,12 @@ public final class RecipeRegistry {
             for (String row : def.shape()) {
                 for (char c : row.toCharArray()) {
                     if (c == ' ') continue;
+                    McItem part = def.custom().get(c);
+                    if (part != null) {
+                        // An MCLectric item as ingredient (tier upgrades): must be that exact item.
+                        recipe.setIngredient(c, new RecipeChoice.ExactChoice(s.items.create(part, 1)));
+                        continue;
+                    }
                     Material m = letters.get(c);
                     if (m == null) throw new IllegalStateException("No ingredient for '" + c + "' in " + def.item());
                     recipe.setIngredient(c, m);
@@ -63,6 +75,37 @@ public final class RecipeRegistry {
         s.plugin.getServer().getPluginManager().registerEvents(new RecipeListener(s, keys), s.plugin);
     }
 
+    /**
+     * Human-readable crafting recipe for an item: the grid rows, then what each letter is.
+     * Empty when the item has no recipe.
+     */
+    public static List<String> recipeText(McItem item) {
+        for (Def def : definitions()) {
+            if (def.item() != item) continue;
+            List<String> out = new ArrayList<>();
+            for (String row : def.shape()) out.add("[" + row.replace(' ', '.') + "]");
+            Map<Character, String> legend = new java.util.TreeMap<>();
+            for (String row : def.shape()) {
+                for (char c : row.toCharArray()) {
+                    if (c == ' ' || legend.containsKey(c)) continue;
+                    McItem part = def.custom().get(c);
+                    Material m = def.extra().containsKey(c) ? def.extra().get(c) : COMMON.get(c);
+                    legend.put(c, part != null ? part.displayName() : pretty(m));
+                }
+            }
+            legend.forEach((c, name) -> out.add(c + " = " + name));
+            if (def.yield() > 1) out.add("Makes " + def.yield());
+            return out;
+        }
+        return List.of();
+    }
+
+    private static String pretty(Material m) {
+        if (m == null) return "?";
+        String n = m.name().toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
+        return Character.toUpperCase(n.charAt(0)) + n.substring(1);
+    }
+
     private static List<Def> definitions() {
         List<Def> d = new ArrayList<>();
         d.add(new Def(McItem.SOLAR_PANEL, 1, new String[]{"GGG", "QRQ", "III"}, Map.of()));
@@ -72,6 +115,12 @@ public final class RecipeRegistry {
         d.add(new Def(McItem.COAL_GENERATOR, 1, new String[]{"KKK", "KFK", "KXK"},
                 Map.of('K', Material.BRICKS, 'F', Material.FURNACE)));
         d.add(new Def(McItem.GRID_BATTERY, 1, new String[]{"ICI", "XXX", "ICI"}, Map.of()));
+        d.add(new Def(McItem.BATTERY_CHARGER, 1, new String[]{"CRC", "IXI", "CQC"}, Map.of()));
+        // Tier upgrades: four of the tier below around a diamond (Tier 2) or netherite ingot (Tier 3).
+        for (McItem m : McItem.values()) {
+            m.nextTier().ifPresent(up -> d.add(new Def(up, 1, new String[]{"A A", " Z ", "A A"},
+                    Map.of('Z', up.tier() == 3 ? Material.NETHERITE_INGOT : Material.DIAMOND), Map.of('A', m))));
+        }
         d.add(new Def(McItem.TRANSFER_SWITCH, 1, new String[]{"ILI", "CRC", "III"}, Map.of('L', Material.LEVER)));
         d.add(new Def(McItem.GAS_CAN, 2, new String[]{" I ", "IKI", "III"}, Map.of('K', Material.COAL)));
         d.add(new Def(McItem.OIL_BARREL, 1, new String[]{"IKI", "IKI", "III"}, Map.of('K', Material.DRIED_KELP_BLOCK)));

@@ -49,12 +49,19 @@ public final class GuiServiceImpl implements GuiService, Listener {
     private final PanelGui panels;
     private final TransformerGui transformers;
     private final GeneratorGui generators;
+    private final CatalogGui catalog;
 
     public GuiServiceImpl(Services services) {
         this.s = services;
         this.panels = new PanelGui(services);
         this.transformers = new TransformerGui(services);
         this.generators = new GeneratorGui(services);
+        this.catalog = new CatalogGui(services);
+    }
+
+    @Override
+    public void openCatalog(Player player) {
+        catalog.openMain(player);
     }
 
     // ---- GuiService --------------------------------------------------------------------
@@ -88,7 +95,8 @@ public final class GuiServiceImpl implements GuiService, Listener {
     @Override
     public void closeAll() {
         for (Player p : Bukkit.getOnlinePlayers()) {
-            if (p.getOpenInventory().getTopInventory().getHolder() instanceof GuiHolder) p.closeInventory();
+            var holder = p.getOpenInventory().getTopInventory().getHolder();
+            if (holder instanceof GuiHolder || holder instanceof CatalogGui.Holder) p.closeInventory();
         }
     }
 
@@ -112,6 +120,16 @@ public final class GuiServiceImpl implements GuiService, Listener {
     @EventHandler(ignoreCancelled = false)
     public void onClick(InventoryClickEvent e) {
         Inventory top = e.getView().getTopInventory();
+        if (top.getHolder() instanceof CatalogGui.Holder ch) {
+            e.setCancelled(true);
+            int raw = e.getRawSlot();
+            ClickType click = e.getClick();
+            if (raw < 0 || raw >= top.getSize() || !(e.getWhoClicked() instanceof Player cp)) return;
+            Bukkit.getScheduler().runTask(s.plugin, () -> {
+                if (cp.isOnline() && cp.getOpenInventory().getTopInventory() == top) catalog.click(cp, ch, raw, click);
+            });
+            return;
+        }
         if (!(top.getHolder() instanceof GuiHolder holder)) return;
         e.setCancelled(true);
         if (!(e.getWhoClicked() instanceof Player p)) return;
@@ -168,6 +186,10 @@ public final class GuiServiceImpl implements GuiService, Listener {
     @EventHandler(ignoreCancelled = false)
     public void onDrag(InventoryDragEvent e) {
         Inventory top = e.getView().getTopInventory();
+        if (top.getHolder() instanceof CatalogGui.Holder) {
+            for (int raw : e.getRawSlots()) if (raw < top.getSize()) e.setCancelled(true);
+            return;
+        }
         if (!(top.getHolder() instanceof GuiHolder holder)) return;
         int topSlot = -1;
         int topCount = 0;
@@ -251,18 +273,19 @@ public final class GuiServiceImpl implements GuiService, Listener {
             case GENERATOR -> {
                 GeneratorState gs = node.generator();
                 GeneratorType type = s.generators.get(gs.typeId());
-                out.add(plain("Type: " + (type != null ? type.displayName() : "unknown")));
+                out.add(plain("Type: " + (type != null ? type.displayName() : "unknown") + " (Tier " + gs.tier() + ")"
+                        + (type != null ? ", rated " + watts(type.ratedWatts(node)) : "")));
                 out.add(plain("Output: " + volts(gs.outputVoltage())));
                 if (type instanceof BatteryStorage bat) {
                     out.add(plain(String.format(Locale.ROOT, "Charge: %.1f / %.0f kWh (%s)", gs.storedKwh(),
-                            bat.capacityKwh(), pct(r.chargeFraction))));
+                            bat.capacityKwh(node), pct(r.chargeFraction))));
                     out.add(plain("Mode: " + gs.mode() + ", " + (r.deliveredWatts < 0
                             ? "charging " + watts(-r.deliveredWatts)
                             : r.deliveredWatts > 0 ? "discharging " + watts(r.deliveredWatts) : "idle")));
                 } else {
                     if (type instanceof FuelGenerator fg) {
                         out.add(plain(String.format(Locale.ROOT, "Fuel: %.1f / %.0f, mode %s, %s", gs.fuel(),
-                                fg.tankUnits(), gs.mode(), gs.running() ? "running" : "stopped")));
+                                fg.tankUnits(gs.tier()), gs.mode(), gs.running() ? "running" : "stopped")));
                     }
                     out.add(plain("Available: " + watts(r.availableWatts) + ", delivered: " + watts(r.deliveredWatts)));
                 }
@@ -271,6 +294,11 @@ public final class GuiServiceImpl implements GuiService, Listener {
                 out.add(plain("Source: " + (node.onBackup() ? "BACKUP (generator)" : "MAIN (utility)")));
                 out.add(plain("Main input: " + volts(r.mainVoltage) + ", backup input: " + volts(r.backupVoltage)));
                 out.add(plain("Output: " + volts(r.voltage) + ", load " + watts(r.watts)));
+            }
+            case CHARGER -> {
+                out.add(plain("Input: " + volts(r.voltage) + " (rated " + volts(node.ratedVoltage()) + ")"));
+                out.add(plain(r.secondaryVoltage > 0 ? "Charging batteries at " + volts(r.secondaryVoltage)
+                        : r.voltage > 0 ? "No battery connected" : "No input power - batteries on their own"));
             }
             case POLE -> {
                 out.add(plain("Voltage: " + volts(r.voltage)));
@@ -321,6 +349,7 @@ public final class GuiServiceImpl implements GuiService, Listener {
             case POLE -> "Utility pole";
             case TRANSFORMER -> "Transformer";
             case TRANSFER_SWITCH -> "Transfer switch";
+            case CHARGER -> "Battery charger";
             case PANEL -> "Electrical panel";
             case SWITCH -> "Light switch";
             case LIGHT -> "Redstone lamp";

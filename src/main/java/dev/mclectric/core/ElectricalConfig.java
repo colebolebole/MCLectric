@@ -38,10 +38,17 @@ public final class ElectricalConfig {
     public double transformerHeatConstant = 60.0;
     public double transformerCoolTime = 60.0;
 
-    /** Grid battery: usable capacity (kWh), max charge/discharge power (W), and one-way efficiency. */
-    public double batteryCapacityKwh = 50.0;
-    public double batteryRateWatts = 10_000.0;
+    /** Grid battery tiers 1..3: usable capacity (kWh) and max charge/discharge power (W). */
+    public double[] batteryCapacities = {13.5, 100, 1000};
+    public double[] batteryRates = {5_000, 25_000, 250_000};
+    /** One-way battery efficiency (charging and discharging each lose this much). */
     public double batteryEfficiency = 0.95;
+
+    /** Battery chargers accept up to this input voltage (plus tolerance). */
+    public double chargerRatedVoltage = 240.0;
+
+    public double batteryCapacityKwh(int tier) { return batteryCapacities[Math.max(1, Math.min(3, tier)) - 1]; }
+    public double batteryRateWatts(int tier) { return batteryRates[Math.max(1, Math.min(3, tier)) - 1]; }
 
     /** Transfer switches are rated for both home voltages. */
     public double transferSwitchRatedVoltage = 240.0;

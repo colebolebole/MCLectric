@@ -11,6 +11,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class GenerationTest {
 
+    private static final Node SOLAR_T1 = Node.generator(new BlockKey("w", 0, 64, 0), "solar", 230);
+
     private static EnvironmentSample env(long dayTime, boolean rain, boolean thunder, boolean sky, int y, int obstruction) {
         return new EnvironmentSample(dayTime, 100_000, rain, thunder, sky, y, obstruction, 42L);
     }
@@ -18,12 +20,12 @@ class GenerationTest {
     @Test
     void solarFollowsTheSun() {
         SolarGenerator solar = new SolarGenerator(400, 0.3, 0.15);
-        assertEquals(400, solar.outputWatts(env(6000, false, false, true, 70, 0), null), 1e-6);
-        assertEquals(0, solar.outputWatts(env(18000, false, false, true, 70, 0), null), 1e-9);
-        assertEquals(0, solar.outputWatts(env(0, false, false, true, 70, 0), null), 1e-9);
-        assertEquals(0, solar.outputWatts(env(6000, false, false, false, 70, 0), null), 1e-9, "needs sky");
-        assertEquals(120, solar.outputWatts(env(6000, true, false, true, 70, 0), null), 1e-6);
-        double morning = solar.outputWatts(env(2000, false, false, true, 70, 0), null);
+        assertEquals(400, solar.outputWatts(env(6000, false, false, true, 70, 0), SOLAR_T1), 1e-6);
+        assertEquals(0, solar.outputWatts(env(18000, false, false, true, 70, 0), SOLAR_T1), 1e-9);
+        assertEquals(0, solar.outputWatts(env(0, false, false, true, 70, 0), SOLAR_T1), 1e-9);
+        assertEquals(0, solar.outputWatts(env(6000, false, false, false, 70, 0), SOLAR_T1), 1e-9, "needs sky");
+        assertEquals(120, solar.outputWatts(env(6000, true, false, true, 70, 0), SOLAR_T1), 1e-6);
+        double morning = solar.outputWatts(env(2000, false, false, true, 70, 0), SOLAR_T1);
         assertTrue(morning > 0 && morning < 400);
     }
 

@@ -219,7 +219,7 @@ public final class BlockListener implements Listener {
                 clicked.getWorld().playSound(center(clicked), Sound.BLOCK_LEVER_CLICK, 1f, on ? 0.9f : 0.6f);
             }
             case PANEL -> s.gui.openPanel(p, node);
-            case TRANSFER_SWITCH -> {
+            case TRANSFER_SWITCH, CHARGER -> {
                 for (Component line : s.gui.describe(node)) p.sendMessage(line);
             }
             case TRANSFORMER -> s.gui.openTransformer(p, node);

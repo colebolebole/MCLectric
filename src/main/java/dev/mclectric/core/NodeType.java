@@ -16,6 +16,11 @@ public enum NodeType {
      * Links into it use {@link Link#circuit()} = {@link #INPUT_MAIN} or {@link #INPUT_BACKUP}.
      */
     TRANSFER_SWITCH,
+    /**
+     * Battery charger: takes power from its input (utility, a pole, a transformer, even solar) and
+     * charges the Grid Batteries it feeds. One-way, so a battery can never backfeed through it.
+     */
+    CHARGER,
     /** Home electrical panel holding a main breaker and branch circuit breakers. */
     PANEL,
     /** Light switch between a circuit and its lights. */
@@ -28,6 +33,7 @@ public enum NodeType {
 
     /** Node types that take part in a "bus" (the part of the grid above the panels). */
     public boolean isBusMember() {
-        return this == GENERATOR || this == POLE || this == TRANSFORMER || this == TRANSFER_SWITCH || this == PANEL;
+        return this == GENERATOR || this == POLE || this == TRANSFORMER || this == TRANSFER_SWITCH
+                || this == CHARGER || this == PANEL;
     }
 }

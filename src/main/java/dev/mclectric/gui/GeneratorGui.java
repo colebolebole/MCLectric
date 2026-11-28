@@ -70,7 +70,7 @@ final class GeneratorGui {
         lore.add(plain("Output voltage: " + volts(gs.outputVoltage())));
         lore.add(plain("Available: " + watts(rep.availableWatts)));
         lore.add(plain("Delivered: " + watts(rep.deliveredWatts)));
-        lore.add(plain("Rated: " + (type == null ? "unknown" : watts(type.ratedWatts()))));
+        lore.add(plain("Rated: " + (type == null ? "unknown" : watts(type.ratedWatts(generator)))));
         if (generator.burnt()) lore.add(txt("BURNT OUT - break and replace", NamedTextColor.DARK_RED));
         String name = type != null ? type.displayName() : "Generator";
         inv.setItem(INFO_SLOT, icon(Material.BOOK, txt(name, NamedTextColor.WHITE), lore, false));
@@ -95,11 +95,11 @@ final class GeneratorGui {
                 default -> Material.COAL;
             };
             inv.setItem(FUEL_SLOT, icon(fuelIcon, txt(String.format(Locale.ROOT, "Fuel: %.1f / %.0f %s",
-                    gs.fuel(), fg.tankUnits(), fuelName), NamedTextColor.GOLD), List.of(
+                    gs.fuel(), fg.tankUnits(gs.tier()), fuelName), NamedTextColor.GOLD), List.of(
                     plain("Click with " + fuelName + " on your cursor to refuel"),
                     plain("or shift-click them in your inventory."),
                     plain(gs.running() ? String.format(Locale.ROOT, "About %.0f min left at this load",
-                            fg.minutesLeft(gs.fuel(), rep.deliveredWatts)) : "Engine stopped")), false));
+                            fg.minutesLeft(gs.tier(), gs.fuel(), rep.deliveredWatts)) : "Engine stopped")), false));
             inv.setItem(MODE_SLOT, modeButton(gs.mode(), List.of(
                     "AUTO: starts when a transfer switch loses utility power",
                     "ON: runs all the time (while it has fuel)",
@@ -107,9 +107,9 @@ final class GeneratorGui {
             inv.setItem(FILL_SLOT, icon(Material.HOPPER, txt("Refuel from inventory", NamedTextColor.WHITE),
                     List.of(plain("Adds all the " + fuelName + " you carry, up to a full tank.")), false));
         } else if (type instanceof BatteryStorage bat) {
-            double frac = bat.capacityKwh() <= 0 ? 0 : gs.storedKwh() / bat.capacityKwh();
+            double frac = bat.capacityKwh(generator) <= 0 ? 0 : gs.storedKwh() / bat.capacityKwh(generator);
             inv.setItem(FUEL_SLOT, icon(Material.GLOWSTONE_DUST, txt(String.format(Locale.ROOT,
-                    "Charge: %.1f / %.0f kWh (%d%%)", gs.storedKwh(), bat.capacityKwh(), Math.round(frac * 100)),
+                    "Charge: %.1f / %.0f kWh (%d%%)", gs.storedKwh(), bat.capacityKwh(generator), Math.round(frac * 100)),
                     NamedTextColor.AQUA), List.of(plain(rep.deliveredWatts < -1 ? "Charging " + watts(-rep.deliveredWatts)
                     : rep.deliveredWatts > 1 ? "Discharging " + watts(rep.deliveredWatts) : "Idle")), false));
             inv.setItem(MODE_SLOT, modeButton(gs.mode(), List.of(
@@ -136,7 +136,7 @@ final class GeneratorGui {
         if (!(type instanceof FuelGenerator fg) || stack == null || stack.isEmpty()) return 0;
         double value = Fuels.value(fg.id(), stack, s.items);
         if (value <= 0) return 0;
-        double room = fg.tankUnits() - generator.generator().fuel();
+        double room = fg.tankUnits(generator.generator().tier()) - generator.generator().fuel();
         int n = (int) Math.min(stack.getAmount(), Math.floor(room / value + 1e-9));
         if (n <= 0) return 0;
         s.network.addFuel(generator, n * value);

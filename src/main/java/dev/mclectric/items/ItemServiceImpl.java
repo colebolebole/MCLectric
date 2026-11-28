@@ -1,6 +1,9 @@
 package dev.mclectric.items;
 
 import dev.mclectric.Services;
+import dev.mclectric.core.generation.BatteryStorage;
+import dev.mclectric.core.generation.FuelGenerator;
+import dev.mclectric.generation.Fuels;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -94,10 +97,10 @@ public final class ItemServiceImpl implements ItemService {
     // ---- presentation ------------------------------------------------------------------
 
     private static NamedTextColor nameColor(McItem item) {
+        if (item.isGenerator()) return item.isFuelGenerator() ? NamedTextColor.RED : NamedTextColor.GREEN;
         return switch (item) {
-            case SOLAR_PANEL, WIND_TURBINE, GRID_BATTERY -> NamedTextColor.GREEN;
-            case GAS_GENERATOR, OIL_GENERATOR, COAL_GENERATOR, GAS_CAN, OIL_BARREL -> NamedTextColor.RED;
-            case TRANSFER_SWITCH -> NamedTextColor.YELLOW;
+            case GAS_CAN, OIL_BARREL -> NamedTextColor.RED;
+            case TRANSFER_SWITCH, BATTERY_CHARGER -> NamedTextColor.YELLOW;
             case UTILITY_POLE, TRANSFORMER_STEP_UP, TRANSFORMER_STEP_DOWN_120, TRANSFORMER_STEP_DOWN_230 -> NamedTextColor.AQUA;
             case TRANSFORMER_TRANSMISSION_UP, TRANSFORMER_SUBSTATION, CABLE_HIGH_VOLTAGE -> NamedTextColor.DARK_AQUA;
             case PANEL_120, PANEL_230, SWITCH_120, SWITCH_230, LAMP_120, LAMP_230 -> NamedTextColor.YELLOW;
@@ -105,40 +108,49 @@ public final class ItemServiceImpl implements ItemService {
             case CABLE_OVERHEAD, CABLE_UNDERGROUND -> NamedTextColor.GRAY;
             case LINKING_TOOL -> NamedTextColor.LIGHT_PURPLE;
             case BURNT_COMPONENT -> NamedTextColor.DARK_GRAY;
+            default -> NamedTextColor.WHITE;
         };
     }
 
-    private static List<Component> lore(McItem item) {
+    /** Generator lore: rating for its tier, what the type does, and what the tier is meant for. */
+    private void generatorLore(McItem item, List<String> lines) {
+        var type = s.generators == null ? null : s.generators.get(item.generatorTypeId());
+        int tier = item.tier();
+        if (type instanceof BatteryStorage bat) {
+            lines.add(trim(bat.capacityKwh(tier)) + " kWh, " + kw(bat.ratedWatts(tier)) + " charge/discharge.");
+            lines.add("Charges from surplus or a Battery Charger,");
+            lines.add("covers shortfalls, backs up a Transfer Switch.");
+        } else if (type instanceof FuelGenerator fg) {
+            lines.add(kw(fg.ratedWatts(tier)) + ", burns " + Fuels.fuelName(fg.id()) + ".");
+            lines.add("Tank: " + trim(fg.tankUnits(tier)) + " " + Fuels.fuelName(fg.id())
+                    + ", starts in " + trim(fg.warmupSeconds(tier)) + " s.");
+            if (FuelGenerator.COAL.equals(fg.id())) lines.add("Hoppers can feed it.");
+        } else if (type != null) {
+            lines.add("Up to " + kw(type.ratedWatts(tier)) + (item.generatorTypeId().equals("wind")
+                    ? " - more up high and in storms." : " in full sun."));
+        }
+        lines.add(tier == 1 ? "Tier 1: house-scale - e.g. backup in a blackout."
+                : "Tier " + tier + ": power-plant scale - group many to build a plant.");
+        lines.add("Right-click to configure.");
+    }
+
+    private static String kw(double watts) {
+        return watts >= 1000 ? trim(watts / 1000.0) + " kW" : trim(watts) + " W";
+    }
+
+    private List<Component> lore(McItem item) {
         List<String> lines = new ArrayList<>();
+        if (item.isGenerator()) {
+            generatorLore(item, lines);
+            List<Component> out = new ArrayList<>(lines.size());
+            for (String line : lines) out.add(gray(line));
+            return out;
+        }
         switch (item) {
-            case SOLAR_PANEL -> {
-                lines.add("Turns daylight into power.");
-                lines.add("Output falls in rain, storms and at night.");
-                lines.add("Right-click to configure.");
-            }
-            case WIND_TURBINE -> {
-                lines.add("Turns wind at height into power.");
-                lines.add("Produces more in strong winds; storms can shut it down.");
-                lines.add("Right-click to configure.");
-            }
-            case GAS_GENERATOR -> {
-                lines.add("8 kW standby generator. Burns Gas Cans.");
-                lines.add("Wire it to a Transfer Switch's backup input:");
-                lines.add("it starts itself when utility power fails.");
-            }
-            case OIL_GENERATOR -> {
-                lines.add("25 kW diesel generator. Burns Oil Barrels.");
-                lines.add("Large backup or peaking power.");
-            }
-            case COAL_GENERATOR -> {
-                lines.add("150 kW power plant. Burns coal, charcoal");
-                lines.add("and coal blocks; hoppers can feed it.");
-                lines.add("Slow to start (30 s).");
-            }
-            case GRID_BATTERY -> {
-                lines.add("50 kWh storage, 10 kW charge/discharge.");
-                lines.add("Charges from surplus, covers shortfalls,");
-                lines.add("and is an instant backup on a Transfer Switch.");
+            case BATTERY_CHARGER -> {
+                lines.add("Link utility power (or a pole, transformer,");
+                lines.add("even solar) into it, then link it to batteries.");
+                lines.add("Keeps them charged; never backfeeds.");
             }
             case TRANSFER_SWITCH -> {
                 lines.add("Link utility power (main) and a generator");

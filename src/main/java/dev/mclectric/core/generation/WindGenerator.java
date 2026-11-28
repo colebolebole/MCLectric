@@ -10,25 +10,31 @@ import dev.mclectric.core.Node;
 public final class WindGenerator implements GeneratorType {
     public static final String ID = "wind";
 
-    private final double ratedWatts;
+    private final double[] ratedWatts;
     private final double cutIn;
     private final double ratedSpeed;
     private final double cutOut;
 
-    public WindGenerator(double ratedWatts, double cutIn, double ratedSpeed, double cutOut) {
-        this.ratedWatts = ratedWatts;
+    /** @param ratedWatts rated output of tiers 1, 2 and 3 */
+    public WindGenerator(double[] ratedWatts, double cutIn, double ratedSpeed, double cutOut) {
+        this.ratedWatts = ratedWatts.clone();
         this.cutIn = cutIn;
         this.ratedSpeed = ratedSpeed;
         this.cutOut = cutOut;
     }
 
+    /** Tier 1 rating; tiers 2 and 3 are 4x and 16x. */
+    public WindGenerator(double ratedWatts, double cutIn, double ratedSpeed, double cutOut) {
+        this(new double[] {ratedWatts, ratedWatts * 4, ratedWatts * 16}, cutIn, ratedSpeed, cutOut);
+    }
+
     @Override public String id() { return ID; }
     @Override public String displayName() { return "Wind Turbine"; }
-    @Override public double ratedWatts() { return ratedWatts; }
+    @Override public double ratedWatts(int tier) { return ratedWatts[GeneratorType.index(tier)]; }
 
     @Override
     public double outputWatts(EnvironmentSample env, Node node) {
-        return power(hubSpeed(env));
+        return power(hubSpeed(env), ratedWatts(node));
     }
 
     public double hubSpeed(EnvironmentSample env) {
@@ -51,10 +57,15 @@ public final class WindGenerator implements GeneratorType {
         return Math.max(0.2, 1.0 - solidBlocks / 40.0);
     }
 
+    /** Tier 1 power curve. */
     public double power(double speed) {
+        return power(speed, ratedWatts[0]);
+    }
+
+    public double power(double speed, double rated) {
         if (speed < cutIn || speed >= cutOut) return 0;
-        if (speed >= ratedSpeed) return ratedWatts;
+        if (speed >= ratedSpeed) return rated;
         double t = (speed - cutIn) / (ratedSpeed - cutIn);
-        return ratedWatts * t * t * t;
+        return rated * t * t * t;
     }
 }

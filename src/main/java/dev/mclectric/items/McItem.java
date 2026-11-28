@@ -16,13 +16,27 @@ import java.util.Optional;
  * electrical components; the rest (breakers, cables, tool, burnt junk) must never be placed as blocks.
  */
 public enum McItem {
-    // ---- generation ----
-    SOLAR_PANEL("solar_panel", "Solar Panel", Material.DAYLIGHT_DETECTOR, NodeType.GENERATOR, 0, 0),
-    WIND_TURBINE("wind_turbine", "Wind Turbine", Material.LIGHTNING_ROD, NodeType.GENERATOR, 0, 0),
-    GAS_GENERATOR("gas_generator", "Gas Generator", Material.SMOKER, NodeType.GENERATOR, 0, 0),
-    OIL_GENERATOR("oil_generator", "Oil Generator", Material.BLAST_FURNACE, NodeType.GENERATOR, 0, 0),
-    COAL_GENERATOR("coal_generator", "Coal Power Plant", Material.FURNACE, NodeType.GENERATOR, 0, 0),
-    GRID_BATTERY("grid_battery", "Grid Battery", Material.LODESTONE, NodeType.GENERATOR, 0, 0),
+    // ---- generators: every type in tiers 1 (house-scale) .. 3 (power-plant scale) ----
+    SOLAR_PANEL("solar_panel", "Solar Panel", Material.DAYLIGHT_DETECTOR, SolarGenerator.ID, 1),
+    SOLAR_PANEL_2("solar_panel_2", "Solar Panel", Material.DAYLIGHT_DETECTOR, SolarGenerator.ID, 2),
+    SOLAR_PANEL_3("solar_panel_3", "Solar Panel", Material.DAYLIGHT_DETECTOR, SolarGenerator.ID, 3),
+    WIND_TURBINE("wind_turbine", "Wind Turbine", Material.LIGHTNING_ROD, WindGenerator.ID, 1),
+    WIND_TURBINE_2("wind_turbine_2", "Wind Turbine", Material.LIGHTNING_ROD, WindGenerator.ID, 2),
+    WIND_TURBINE_3("wind_turbine_3", "Wind Turbine", Material.LIGHTNING_ROD, WindGenerator.ID, 3),
+    GAS_GENERATOR("gas_generator", "Gas Generator", Material.SMOKER, FuelGenerator.GAS, 1),
+    GAS_GENERATOR_2("gas_generator_2", "Gas Generator", Material.SMOKER, FuelGenerator.GAS, 2),
+    GAS_GENERATOR_3("gas_generator_3", "Gas Generator", Material.SMOKER, FuelGenerator.GAS, 3),
+    OIL_GENERATOR("oil_generator", "Oil Generator", Material.BLAST_FURNACE, FuelGenerator.OIL, 1),
+    OIL_GENERATOR_2("oil_generator_2", "Oil Generator", Material.BLAST_FURNACE, FuelGenerator.OIL, 2),
+    OIL_GENERATOR_3("oil_generator_3", "Oil Generator", Material.BLAST_FURNACE, FuelGenerator.OIL, 3),
+    COAL_GENERATOR("coal_generator", "Coal Generator", Material.FURNACE, FuelGenerator.COAL, 1),
+    COAL_GENERATOR_2("coal_generator_2", "Coal Generator", Material.FURNACE, FuelGenerator.COAL, 2),
+    COAL_GENERATOR_3("coal_generator_3", "Coal Generator", Material.FURNACE, FuelGenerator.COAL, 3),
+    GRID_BATTERY("grid_battery", "Grid Battery", Material.LODESTONE, BatteryStorage.ID, 1),
+    GRID_BATTERY_2("grid_battery_2", "Grid Battery", Material.LODESTONE, BatteryStorage.ID, 2),
+    GRID_BATTERY_3("grid_battery_3", "Grid Battery", Material.LODESTONE, BatteryStorage.ID, 3),
+    // ---- backup ----
+    BATTERY_CHARGER("battery_charger", "Battery Charger", Material.WAXED_CUT_COPPER, NodeType.CHARGER, 240, 0),
     TRANSFER_SWITCH("transfer_switch", "Automatic Transfer Switch", Material.DARK_OAK_SIGN, NodeType.TRANSFER_SWITCH, 240, 0),
     // ---- transmission ----
     UTILITY_POLE("utility_pole", "Utility Pole Insulator", Material.END_ROD, NodeType.POLE, 0, 0),
@@ -63,6 +77,10 @@ public enum McItem {
     private final NodeType nodeType;
     private final double volts;
     private final int amps;
+    /** Generator type id for generator items, else null. */
+    private final String genType;
+    /** Generator tier 1..3, 0 for non-generators. */
+    private final int tier;
 
     McItem(String id, String displayName, Material defaultMaterial, NodeType nodeType, double volts, int amps) {
         this.id = id;
@@ -71,11 +89,28 @@ public enum McItem {
         this.nodeType = nodeType;
         this.volts = volts;
         this.amps = amps;
+        this.genType = null;
+        this.tier = 0;
+    }
+
+    /** A generator item of a given type and tier. */
+    McItem(String id, String baseName, Material defaultMaterial, String genType, int tier) {
+        this.id = id;
+        this.displayName = baseName + " (Tier " + tier + ")";
+        this.defaultMaterial = defaultMaterial;
+        this.nodeType = NodeType.GENERATOR;
+        this.volts = 0;
+        this.amps = 0;
+        this.genType = genType;
+        this.tier = tier;
     }
 
     /** Stable id stored in item PDC and used in config/commands, e.g. {@code "panel_120"}. */
     public String id() { return id; }
     public String displayName() { return displayName; }
+    /** Generator tier 1..3, or 0 for anything that isn't a generator. */
+    public int tier() { return tier; }
+    public boolean isGenerator() { return genType != null; }
     /** Default block/item material; may be overridden in config ({@code items.<id>.material}). */
     public Material defaultMaterial() { return defaultMaterial; }
     /** Node type created when placed, or null if this item is not placeable. */
@@ -106,15 +141,9 @@ public enum McItem {
     /** The item a placed node drops when broken (its current configuration). */
     public static McItem forNode(Node node) {
         return switch (node.type()) {
-            case GENERATOR -> switch (node.generator().typeId()) {
-                case WindGenerator.ID -> WIND_TURBINE;
-                case FuelGenerator.GAS -> GAS_GENERATOR;
-                case FuelGenerator.OIL -> OIL_GENERATOR;
-                case FuelGenerator.COAL -> COAL_GENERATOR;
-                case BatteryStorage.ID -> GRID_BATTERY;
-                default -> SOLAR_PANEL;
-            };
+            case GENERATOR -> generatorItem(node.generator().typeId(), node.generator().tier());
             case TRANSFER_SWITCH -> TRANSFER_SWITCH;
+            case CHARGER -> BATTERY_CHARGER;
             case POLE -> UTILITY_POLE;
             case TRANSFORMER -> {
                 var t = node.transformer();
@@ -148,20 +177,30 @@ public enum McItem {
         };
     }
 
-    /** Generator type id for generator items. */
+    /** Generator type id for generator items (null otherwise). */
     public String generatorTypeId() {
-        return switch (this) {
-            case WIND_TURBINE -> WindGenerator.ID;
-            case GAS_GENERATOR -> FuelGenerator.GAS;
-            case OIL_GENERATOR -> FuelGenerator.OIL;
-            case COAL_GENERATOR -> FuelGenerator.COAL;
-            case GRID_BATTERY -> BatteryStorage.ID;
-            default -> SolarGenerator.ID;
-        };
+        return genType;
     }
 
     /** Generator items that burn fuel. */
     public boolean isFuelGenerator() {
-        return this == GAS_GENERATOR || this == OIL_GENERATOR || this == COAL_GENERATOR;
+        return FuelGenerator.is(genType);
+    }
+
+    /** The generator item for a type and tier (falls back to Tier 1 solar for unknown types). */
+    public static McItem generatorItem(String typeId, int tier) {
+        McItem tier1 = null;
+        for (McItem m : values()) {
+            if (m.genType == null || !m.genType.equals(typeId)) continue;
+            if (m.tier == tier) return m;
+            if (m.tier == 1) tier1 = m;
+        }
+        return tier1 != null ? tier1 : SOLAR_PANEL;
+    }
+
+    /** The same generator one tier up, or empty at Tier 3 / for non-generators. */
+    public Optional<McItem> nextTier() {
+        if (genType == null || tier >= 3) return Optional.empty();
+        return Optional.of(generatorItem(genType, tier + 1));
     }
 }
