@@ -39,6 +39,9 @@ The jar is written to `build/libs/MCLectric-<version>.jar`. Drop it into the ser
 
 1. Carry cable in your inventory. The tool picks High-Voltage Cable for transmission voltages and Overhead Cable otherwise; hold a cable in your off hand to force that kind.
 2. Right-click the **upstream** component, then the **downstream** one. For a panel, choose the circuit (breaker slot) in the window that opens.
+   - The tool **remembers the source**: after linking, keep clicking more lamps or switches from the same breaker or switch.
+   - Linking to a pole moves the source to that pole, for stringing lines.
+   - Right-click the source again to finish.
 3. **Sneak + left-click** cycles the tool's mode: CONNECT → DISCONNECT → INSPECT. Disconnecting refunds the cable.
 
 Rules:

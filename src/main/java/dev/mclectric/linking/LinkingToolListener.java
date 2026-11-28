@@ -27,7 +27,6 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockDamageEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
-import org.bukkit.event.player.PlayerItemHeldEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
@@ -46,7 +45,8 @@ import java.util.UUID;
 public final class LinkingToolListener implements Listener {
 
     private static final String PERMISSION = "mclectric.use";
-    private static final long PENDING_MS = 60_000L;
+    /** How long the tool remembers its selected source without being used. */
+    private static final long PENDING_MS = 5 * 60_000L;
     private static final double SAMPLE_STEP = 0.5;
 
     private final Services s;
@@ -116,12 +116,6 @@ public final class LinkingToolListener implements Listener {
     }
 
     @EventHandler
-    public void onItemHeld(PlayerItemHeldEvent e) {
-        Session ses = sessions.get(e.getPlayer().getUniqueId());
-        if (ses != null) ses.clearPending();
-    }
-
-    @EventHandler
     public void onQuit(PlayerQuitEvent e) {
         sessions.remove(e.getPlayer().getUniqueId());
     }
@@ -178,7 +172,7 @@ public final class LinkingToolListener implements Listener {
 
         if (clicked.id().equals(ses.pendingId)) {
             ses.clearPending();
-            bar(p, "Selection cleared", NamedTextColor.GRAY);
+            bar(p, "Done linking from that " + LinkRules.pretty(clicked.type()) + " - selection cleared", NamedTextColor.GRAY);
             return;
         }
 
@@ -186,6 +180,12 @@ public final class LinkingToolListener implements Listener {
         if (up == null) {
             ses.clearPending();
             error(p, "The selected component no longer exists.");
+            return;
+        }
+        // Clicking something the remembered source can't feed starts a new selection from it instead.
+        if (!LinkRules.pairAllowed(up.type(), clicked.type()) && clicked.type() != NodeType.LIGHT) {
+            ses.clearPending();
+            connect(p, ses, clicked);
             return;
         }
         if (!up.key().world().equals(clicked.key().world())) {
@@ -267,10 +267,23 @@ public final class LinkingToolListener implements Listener {
         spark(up, clicked);
         String input = clicked.type() == NodeType.TRANSFER_SWITCH
                 ? (LinkRules.transferInputFor(up) == NodeType.INPUT_BACKUP ? " backup input" : " main input") : "";
-        bar(p, "Connected " + LinkRules.pretty(up.type()) + " -> " + LinkRules.pretty(clicked.type()) + input
+        String done = "Connected " + LinkRules.pretty(up.type()) + " -> " + LinkRules.pretty(clicked.type()) + input
                 + " (" + String.format(Locale.ROOT, "%.1f", out.link().length()) + " blocks, " + cost + " "
-                + cableItem.displayName() + ")", NamedTextColor.GREEN);
-        ses.clearPending();
+                + cableItem.displayName() + ")";
+        if (clicked.type() == NodeType.POLE) {
+            // Stringing a line: carry on from the pole just reached.
+            ses.setPending(clicked, -1);
+            bar(p, done + " - now continuing from this pole", NamedTextColor.GREEN);
+        } else {
+            // Fan-out: keep the same source (breaker/switch/transformer) for the next click.
+            ses.setPending(up, ses.pendingCircuit);
+            bar(p, done + " - still linking from " + sourceName(up, ses.pendingCircuit)
+                    + " (click it again to finish)", NamedTextColor.GREEN);
+        }
+    }
+
+    private static String sourceName(Node n, int circuit) {
+        return n.type() == NodeType.PANEL && circuit >= 0 ? "circuit " + (circuit + 1) : "this " + LinkRules.pretty(n.type());
     }
 
     private void disconnect(Player p, Session ses, Node clicked) {
@@ -286,11 +299,12 @@ public final class LinkingToolListener implements Listener {
             return;
         }
         Node a = s.network.node(ses.pendingWorld, ses.pendingId);
-        ses.clearPending();
         if (a == null) {
+            ses.clearPending();
             error(p, "The selected component no longer exists.");
             return;
         }
+        ses.setPending(a, -1); // remembered: unlink several things from the same part in a row
         Link l = s.network.unlink(a, clicked);
         if (l == null) {
             error(p, "Those components are not connected.");
@@ -306,8 +320,8 @@ public final class LinkingToolListener implements Listener {
         }
         spark(a, clicked);
         bar(p, "Disconnected " + LinkRules.pretty(a.type()) + " -> " + LinkRules.pretty(clicked.type())
-                + " (" + String.format(Locale.ROOT, "%.1f", l.length()) + " blocks, " + refund + " cable returned)",
-                NamedTextColor.GREEN);
+                + " (" + String.format(Locale.ROOT, "%.1f", l.length()) + " blocks, " + refund + " cable returned)"
+                + " - still on this " + LinkRules.pretty(a.type()), NamedTextColor.GREEN);
     }
 
     // =====================================================================================

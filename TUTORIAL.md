@@ -198,8 +198,14 @@ Place a **Light Switch (120V)** (lever) by the door and three **Redstone Lamps (
 Hold the **Lineman's Linking Tool** in your main hand and keep **cable in your inventory**. The tool picks the right kind by itself: **High-Voltage Cable** for transmission voltages, otherwise **Overhead Cable** (then Underground). To force a particular cable, hold it in your off hand.
 
 How the tool works:
-- **Right-click the upstream part first, then the downstream part.** Right-clicking the selected part again cancels the selection.
-- The action bar confirms every step: `Connected pole -> transformer (12.0 blocks, 2 cable)`.
+- **Right-click the upstream part first, then the downstream part.**
+- **The tool remembers your source.** After a connection it stays selected, so you can keep clicking:
+  - Pick a **breaker** (circuit) or a **switch** once, then click every lamp in turn.
+  - When you link to a **pole**, the new pole becomes the source, so you can string a line pole → pole → pole without reselecting.
+  - Clicking something the source can't feed (say, another switch) makes that the new source.
+  - **Right-click the source again** to finish.
+  - The selection survives switching items and lasts 5 minutes; yellow sparkles mark it while you hold the tool.
+- The action bar confirms every step: `Connected switch -> light (3.0 blocks, 1 Overhead Cable) - still linking from this switch`.
 - Cable is used up by distance. Overhead cable covers 8 blocks per item (max span 32); underground covers 4 blocks per item (max span 24).
 
 Make these connections in order:
@@ -212,9 +218,7 @@ Make these connections in order:
 | 4 | Last pole | Step-Down Transformer | Overhead |
 | 5 | Step-Down Transformer | Panel | Overhead or Underground |
 | 6 | Panel → choose **Circuit 1** in the window | Switch | either |
-| 7 | Switch | Lamp 1 | either |
-| 8 | Switch | Lamp 2 | either |
-| 9 | Switch | Lamp 3 | either |
+| 7 | Switch (click it to make it the source) | Lamp 1, then Lamp 2, then Lamp 3 | either |
 
 For step 6, right-clicking a panel opens a **circuit picker**. Click the breaker slot this wire belongs to, then right-click the switch.
 
