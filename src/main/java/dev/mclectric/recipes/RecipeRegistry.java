@@ -116,11 +116,13 @@ public final class RecipeRegistry {
                 Map.of('K', Material.BRICKS, 'F', Material.FURNACE)));
         d.add(new Def(McItem.GRID_BATTERY, 1, new String[]{"ICI", "XXX", "ICI"}, Map.of()));
         d.add(new Def(McItem.BATTERY_CHARGER, 1, new String[]{"CRC", "IXI", "CQC"}, Map.of()));
-        // Tier upgrades: four of the tier below around a diamond (Tier 2) or netherite ingot (Tier 3).
+        // Tier upgrades: a tier is twice the one below, so it takes two of them joined by a gold
+        // ingot (Tier 2) or a diamond (Tier 3) - a bigger unit saves space, not resources.
         for (McItem m : McItem.values()) {
-            m.nextTier().ifPresent(up -> d.add(new Def(up, 1, new String[]{"A A", " Z ", "A A"},
-                    Map.of('Z', up.tier() == 3 ? Material.NETHERITE_INGOT : Material.DIAMOND), Map.of('A', m))));
+            m.nextTier().ifPresent(up -> d.add(new Def(up, 1, new String[]{"AZA"},
+                    Map.of('Z', up.tier() == 3 ? Material.DIAMOND : Material.GOLD_INGOT), Map.of('A', m))));
         }
+        d.add(new Def(McItem.GENERATING_STATION, 1, new String[]{"CXC", "IRI", "III"}, Map.of()));
         d.add(new Def(McItem.TRANSFER_SWITCH, 1, new String[]{"ILI", "CRC", "III"}, Map.of('L', Material.LEVER)));
         d.add(new Def(McItem.GAS_CAN, 2, new String[]{" I ", "IKI", "III"}, Map.of('K', Material.COAL)));
         d.add(new Def(McItem.OIL_BARREL, 1, new String[]{"IKI", "IKI", "III"}, Map.of('K', Material.DRIED_KELP_BLOCK)));

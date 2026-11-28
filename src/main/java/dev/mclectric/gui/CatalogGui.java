@@ -49,6 +49,8 @@ final class CatalogGui {
                 McItem.OIL_GENERATOR, McItem.OIL_GENERATOR_2, McItem.OIL_GENERATOR_3,
                 McItem.COAL_GENERATOR, McItem.COAL_GENERATOR_2, McItem.COAL_GENERATOR_3, null,
                 McItem.GAS_CAN, McItem.OIL_BARREL),
+        PLANT("Power Plants", Material.CHISELED_POLISHED_BLACKSTONE, "Generating Station: the hub generators export through",
+                McItem.GENERATING_STATION, null, McItem.TRANSFORMER_STEP_UP, McItem.TRANSFORMER_TRANSMISSION_UP),
         STORAGE("Storage & Backup", Material.LODESTONE, "Batteries, chargers and transfer switches",
                 McItem.GRID_BATTERY, McItem.GRID_BATTERY_2, McItem.GRID_BATTERY_3, null,
                 McItem.BATTERY_CHARGER, McItem.TRANSFER_SWITCH),
@@ -80,7 +82,7 @@ final class CatalogGui {
     }
 
     /** Main page slot of each category. */
-    private static final int[] CATEGORY_SLOTS = {20, 21, 22, 23, 24, 30, 32};
+    private static final int[] CATEGORY_SLOTS = {20, 21, 22, 23, 24, 30, 31, 32};
 
     /** Identifies catalog inventories; {@code category} null = main page, {@code kits} = kit page. */
     static final class Holder implements InventoryHolder {

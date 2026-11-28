@@ -190,6 +190,12 @@ public final class LinkingToolListener implements Listener {
             error(p, "The selected component no longer exists.");
             return;
         }
+        // A generator straight onto the grid: explain the station rule rather than re-selecting.
+        if (up.type() == NodeType.GENERATOR
+                && (clicked.type() == NodeType.POLE || clicked.type() == NodeType.TRANSFORMER)) {
+            error(p, "Generators export through a Generating Station - link this generator to a station first.");
+            return;
+        }
         // Clicking something the remembered source can't feed starts a new selection from it instead.
         if (!LinkRules.pairAllowed(up.type(), clicked.type()) && clicked.type() != NodeType.LIGHT) {
             ses.clearPending();
@@ -435,7 +441,8 @@ public final class LinkingToolListener implements Listener {
     }
 
     static boolean isGridLevel(Node n) {
-        return n.type() == NodeType.GENERATOR || n.type() == NodeType.POLE || n.type() == NodeType.TRANSFORMER;
+        return n.type() == NodeType.GENERATOR || n.type() == NodeType.STATION || n.type() == NodeType.POLE
+                || n.type() == NodeType.TRANSFORMER;
     }
 
     // =====================================================================================

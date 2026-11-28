@@ -25,7 +25,7 @@ public final class WindGenerator implements GeneratorType {
 
     /** Tier 1 rating; tiers 2 and 3 are 4x and 16x. */
     public WindGenerator(double ratedWatts, double cutIn, double ratedSpeed, double cutOut) {
-        this(new double[] {ratedWatts, ratedWatts * 4, ratedWatts * 16}, cutIn, ratedSpeed, cutOut);
+        this(new double[] {ratedWatts, ratedWatts * 2, ratedWatts * 4}, cutIn, ratedSpeed, cutOut);
     }
 
     @Override public String id() { return ID; }

@@ -28,6 +28,7 @@ public final class MCLectricPlugin extends JavaPlugin {
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        dev.mclectric.config.ConfigMigrator.migrate(this);
         services.plugin = this;
         services.config = new ElectricalConfig();
         services.generators = new GeneratorRegistry();
@@ -74,6 +75,7 @@ public final class MCLectricPlugin extends JavaPlugin {
     /** /mclectric reload: re-reads electrical constants and generator parameters in place. */
     public void reloadSettings() {
         reloadConfig();
+        dev.mclectric.config.ConfigMigrator.migrate(this);
         ConfigLoader.apply(getConfig(), services.config, services.generators);
         services.network.markAllDirty();
     }

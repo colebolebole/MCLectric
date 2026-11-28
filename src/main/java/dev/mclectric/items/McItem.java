@@ -35,6 +35,8 @@ public enum McItem {
     GRID_BATTERY("grid_battery", "Grid Battery", Material.LODESTONE, BatteryStorage.ID, 1),
     GRID_BATTERY_2("grid_battery_2", "Grid Battery", Material.LODESTONE, BatteryStorage.ID, 2),
     GRID_BATTERY_3("grid_battery_3", "Grid Battery", Material.LODESTONE, BatteryStorage.ID, 3),
+    // ---- power plant ----
+    GENERATING_STATION("generating_station", "Generating Station", Material.CHISELED_POLISHED_BLACKSTONE, NodeType.STATION, 0, 0),
     // ---- backup ----
     BATTERY_CHARGER("battery_charger", "Battery Charger", Material.WAXED_CUT_COPPER, NodeType.CHARGER, 240, 0),
     TRANSFER_SWITCH("transfer_switch", "Automatic Transfer Switch", Material.DARK_OAK_SIGN, NodeType.TRANSFER_SWITCH, 240, 0),
@@ -144,6 +146,7 @@ public enum McItem {
             case GENERATOR -> generatorItem(node.generator().typeId(), node.generator().tier());
             case TRANSFER_SWITCH -> TRANSFER_SWITCH;
             case CHARGER -> BATTERY_CHARGER;
+            case STATION -> GENERATING_STATION;
             case POLE -> UTILITY_POLE;
             case TRANSFORMER -> {
                 var t = node.transformer();

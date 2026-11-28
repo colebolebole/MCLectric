@@ -261,7 +261,7 @@ public final class Simulator {
             return termIn.get(to.id());
         }
 
-        boolean isOpen(Node n) { return n.type() == NodeType.POLE && n.burnt(); }
+        boolean isOpen(Node n) { return (n.type() == NodeType.POLE || n.type() == NodeType.STATION) && n.burnt(); }
 
         boolean isBusLink(Node from, Node to) {
             return from.type().isBusMember() && from.type() != NodeType.PANEL && to.type().isBusMember();
@@ -304,7 +304,7 @@ public final class Simulator {
             for (Node n : g.nodes()) {
                 switch (n.type()) {
                     case GENERATOR -> busIn(n).gens.add(n);
-                    case POLE -> busIn(n).poles.add(n);
+                    case POLE, STATION -> busIn(n).poles.add(n);
                     case PANEL -> busIn(n).panels.add(n);
                     case TRANSFORMER, TRANSFER_SWITCH, CHARGER -> {
                         busFeed(n).trIn.add(n);

@@ -7,6 +7,12 @@ package dev.mclectric.core;
 public enum NodeType {
     /** Any power source (solar, wind, gas, battery, future types) - see {@link GeneratorState#typeId()}. */
     GENERATOR,
+    /**
+     * Generating station: the hub of a power plant. Any number of generators link into it, and the
+     * station exports their combined output to the grid. Generators can only reach the grid through
+     * a station (or feed a house directly through a transfer switch or charger).
+     */
+    STATION,
     /** Utility pole insulator / junction. Joins line segments; carries any voltage. */
     POLE,
     /** Step-up or step-down transformer with a primary and secondary side. */
@@ -33,7 +39,7 @@ public enum NodeType {
 
     /** Node types that take part in a "bus" (the part of the grid above the panels). */
     public boolean isBusMember() {
-        return this == GENERATOR || this == POLE || this == TRANSFORMER || this == TRANSFER_SWITCH
+        return this == GENERATOR || this == STATION || this == POLE || this == TRANSFORMER || this == TRANSFER_SWITCH
                 || this == CHARGER || this == PANEL;
     }
 }

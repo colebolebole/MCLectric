@@ -3,7 +3,7 @@
 A realistic electricity plugin for **Paper 26.3** (Java 25). Build a power grid from generation to the light bulb:
 
 ```
-Generator ─► Step-up Transformer ─► Poles / Lines ─► Step-down Transformer ─► Panel ─► Breaker (circuit) ─► Switch ─► Lamp
+Generators ─► Generating Station ─► Step-up Transformer ─► Poles / Lines ─► Step-down Transformer ─► Panel ─► Breaker (circuit) ─► Switch ─► Lamp
 ```
 
 ## Building
@@ -18,13 +18,12 @@ The jar is written to `build/libs/MCLectric-<version>.jar`. Drop it into the ser
 
 | Item | Block | Role |
 |---|---|---|
-| Solar Panel (Tier 1/2/3) | daylight detector | 400 W / 1.6 kW / 6 kW, following the sun. Rain cuts output to 30 %, a thunderstorm to 15 %. Needs open sky. |
-| Wind Turbine (Tier 1/2/3) | lightning rod | 2.5 / 10 / 40 kW. Stronger higher up and in storms; nearby blocks rob it of wind; it feathers above 25 m/s. |
-| Gas / Oil / Coal Generator (Tier 1/2/3) | smoker / blast furnace / furnace | Gas 8 / 60 / 250 kW, oil 15 / 100 / 400 kW, coal 25 / 150 / 600 kW, burning Gas Cans / Oil Barrels / coal (hoppers can feed them). Modes AUTO / ON / OFF. |
-| Grid Battery (Tier 1/2/3) | lodestone | 13.5 / 100 / 1000 kWh. Charges from surplus generation, discharges to cover shortfalls; modes AUTO / CHARGE / OFF. |
+| Solar Panel (Tier 1/2/3) | daylight detector | 400 W / 800 W / 1.6 kW, following the sun. Rain cuts output to 30 %, a thunderstorm to 15 %. Needs open sky. |
+| Wind Turbine (Tier 1/2/3) | lightning rod | 2.5 / 5 / 10 kW. Stronger higher up and in storms; nearby blocks rob it of wind; it feathers above 25 m/s. |
+| Gas / Oil / Coal Generator (Tier 1/2/3) | smoker / blast furnace / furnace | Gas 8 / 16 / 32 kW, oil 15 / 30 / 60 kW, coal 6 / 12 / 24 kW, burning Gas Cans / Oil Barrels / coal (hoppers can feed them). Modes AUTO / ON / OFF. |
+| Grid Battery (Tier 1/2/3) | lodestone | 13.5 / 27 / 54 kWh. Charges from surplus generation, discharges to cover shortfalls; modes AUTO / CHARGE / OFF. |
+| Generating Station | chiseled polished blackstone | The hub of a power plant. Generators link into it (any number), and it exports their combined output to a step-up. Generators can only reach the grid through a station. Its screen shows total output. |
 | Battery Charger | waxed cut copper | Charges batteries from utility power (one-way); lets a battery on a transfer switch stay full until an outage. Has a status screen. |
-
-Tier 1 is house-scale; Tiers 2–3 are for power plants, which are simply many generators linked together. Several plants of any mix can feed one grid; solar and wind are dispatched first, then fuel, then batteries. Open the **equipment catalog** with `/mcl menu`.
 | Automatic Transfer Switch | dark oak sign | Utility on the main input, generator or battery on the backup input, output to a panel. Starts the generator and transfers when the utility fails, then transfers back when it returns. |
 | Utility Pole Insulator | end rod | Junction for line segments. Carries any voltage. Lightning can burn it out. |
 | Step-Up / Step-Down Transformer | iron block | Output = input × secondary/primary. Taps (120 V / 230 V / 7.2 kV / 14.4 kV) and kVA size are set in its GUI while de-energized. A status screen on the side facing whoever placed it shows taps, load, voltages and heat. |
@@ -37,6 +36,8 @@ Tier 1 is house-scale; Tiers 2–3 are for power plants, which are simply many g
 | Underground Cable | — | Buried distribution line: rated 14.4 kV, spans up to 24 blocks, lightning-proof. |
 | High-Voltage Cable | — | Long-range transmission line: rated 230 kV, spans up to 64 blocks, ~5× less resistance; drawn as three silver conductors. |
 | Lineman's Linking Tool | blaze rod | Makes, cuts and inspects connections. |
+
+Tier 1 is house-scale. Each tier above is about twice the one below and burns fuel to match, so a big power plant is many generators feeding a Generating Station rather than one huge furnace. Several plants of any mix can feed one grid; solar and wind are dispatched first, then fuel, then batteries. Open the **equipment catalog** with `/mcl menu`.
 
 ## Wiring with the Linking Tool
 
@@ -54,8 +55,8 @@ Tier 1 is house-scale; Tiers 2–3 are for power plants, which are simply many g
 Every status screen (transformers, generators, batteries, chargers) goes on the side facing whoever placed the part. Parts placed before 0.4.1 turn their screen once toward the nearest player.
 
 Rules:
-- **Allowed connections:** generator → pole/transformer; pole → pole/transformer/panel; transformer → pole/transformer/panel; panel circuit → switch/lamp; switch → lamp.
-- **Cable ratings:** every cable is rated for a maximum voltage. The linking tool refuses a cable that's too weak for the line, and if the voltage later rises past the rating (for example, after a transformer is re-tapped) the line flashes over and is destroyed. High-voltage cable is only for links between generators, poles and transformers.
+- **Allowed connections:** generator → generating station / transfer switch / charger; station → pole/transformer/transfer switch/charger; pole → pole/transformer/panel; transformer → pole/transformer/panel; panel circuit → switch/lamp; switch → lamp.
+- **Cable ratings:** every cable is rated for a maximum voltage. The linking tool refuses a cable that's too weak for the line, and if the voltage later rises past the rating (for example, after a transformer is re-tapped) the line flashes over and is destroyed. High-voltage cable is only for links between stations, poles and transformers.
 - **Single feed:** transformers, panels, switches and lamps each accept exactly one feed.
 - **Overhead lines** (grid-level) need a clear line of sight. Max span is 32 blocks; 1 cable item covers 8 blocks.
 - **Underground lines** (grid-level) must run through at least 80 % solid ground. Max span is 24 blocks; 1 cable item covers 4 blocks. Lightning can't touch them.
@@ -105,7 +106,7 @@ Alias: `/mcl`. Placing, wiring and operating components needs `mclectric.use` (g
 
 ## Adding power sources
 
-Implement `dev.mclectric.core.generation.GeneratorType` (id, display name, rated watts, `outputWatts(EnvironmentSample, Node)`) and register it with `GeneratorRegistry` in `ConfigLoader`. Then add an `McItem` that creates `Node.generator(key, "<your id>", volts)`. The simulator itself needs no changes.
+Implement `dev.mclectric.core.generation.GeneratorType` (id, display name, rated watts, `outputWatts(EnvironmentSample, Node)`) and register it with `GeneratorRegistry` in `ConfigLoader`. Then add an `McItem` that creates `Node.generator(key, "<your id>", volts)`; players link it into a Generating Station like any other generator. The simulator itself needs no changes.
 
 ## Layout
 

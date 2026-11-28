@@ -119,6 +119,35 @@ public final class DeviceScreens {
         return s;
     }
 
+    // ---- generating station ----------------------------------------------------------------
+
+    public static Screen station(Node st, NodeReport r, int generators, int producing, double watts, double rated) {
+        Screen s = Screen.titled("Station", generators + (generators == 1 ? " gen" : " gens"));
+        if (st.burnt()) {
+            return s.tone(Screen.Tone.FAULT).big("DEAD", NamedTextColor.RED)
+                    .line("Burnt out", NamedTextColor.RED).line("Break and replace", DIM);
+        }
+        if (r.status == NodeStatus.LOOP_FAULT) {
+            return s.tone(Screen.Tone.FAULT).big("--", NamedTextColor.GRAY).line("Loop fault", NamedTextColor.RED);
+        }
+        if (generators == 0) {
+            return s.tone(Screen.Tone.ALERT).big("--", NamedTextColor.GRAY)
+                    .line("No generators", NamedTextColor.GOLD).line("Link generators in", DIM);
+        }
+        double use = rated <= 0 ? 0 : Math.max(0, watts) / rated;
+        if (watts > 1) {
+            s.tone(use > 0.95 ? Screen.Tone.OVERLOAD : Screen.Tone.LIVE).big(kw(watts), NamedTextColor.WHITE);
+        } else if (r.voltage > 0) {
+            s.tone(Screen.Tone.IDLE).big("0W", NamedTextColor.GRAY);
+        } else {
+            s.tone(Screen.Tone.IDLE).big("OFF", NamedTextColor.GRAY);
+        }
+        s.line(producing + "/" + generators + " producing", producing > 0 ? NamedTextColor.GREEN : DIM);
+        s.line(Component.text("Output ", DIM).append(Screen.bar(use, 8, loadColor(use))));
+        s.line("Capacity " + kw(rated) + (r.voltage > 0 ? " · " + Simulator.fmtV(r.voltage) : ""), DIM);
+        return s;
+    }
+
     // ---- battery charger -------------------------------------------------------------------
 
     public static Screen charger(Node c, NodeReport r) {

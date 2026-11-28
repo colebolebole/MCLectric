@@ -16,6 +16,8 @@ class SimulatorTest {
     private GridGraph g;
     private Map<UUID, Double> avail;
     private int nextX;
+    /** Generating station in front of each grid part generators are linked to (see {@link #link}). */
+    private Map<UUID, Node> stations;
 
     @BeforeEach
     void setUp() {
@@ -24,6 +26,7 @@ class SimulatorTest {
         g = new GridGraph("w");
         avail = new HashMap<>();
         nextX = 0;
+        stations = new HashMap<>();
     }
 
     // ---- helpers ------------------------------------------------------------------------
@@ -71,6 +74,16 @@ class SimulatorTest {
     }
 
     private Link link(Node a, Node b, int circuit, CableType cable) {
+        if (a.type() == NodeType.GENERATOR && (b.type() == NodeType.POLE || b.type() == NodeType.TRANSFORMER)) {
+            // Generators reach the grid through a station: put one in front of b (electrically just a junction).
+            Node st = stations.get(b.id());
+            if (st == null) {
+                st = add(Node.station(key(2)));
+                stations.put(b.id(), st);
+                link(st, b, -1, cable);
+            }
+            return link(a, st, -1, cable);
+        }
         String err = LinkRules.validate(g, a, b, circuit);
         assertNull(err, err);
         if (b.type() == NodeType.TRANSFER_SWITCH) circuit = LinkRules.transferInputFor(a);
@@ -612,13 +625,13 @@ class SimulatorTest {
         assertTrue(gas.burn(3, 250_000, 60) > gas.burn(1, 8_000, 60) * 20, "big engines drink more");
 
         var solar = new dev.mclectric.core.generation.SolarGenerator(400, 0.3, 0.15);
-        assertEquals(6_000, solar.ratedWatts(3), 1e-9);
+        assertEquals(1_600, solar.ratedWatts(3), 1e-9, "each tier doubles");
         var wind = new dev.mclectric.core.generation.WindGenerator(2500, 3, 12, 25);
-        assertEquals(10_000, wind.ratedWatts(2), 1e-9);
-        assertEquals(1000, cfg.batteryCapacityKwh(3), 1e-9);
+        assertEquals(5_000, wind.ratedWatts(2), 1e-9);
+        assertEquals(54, cfg.batteryCapacityKwh(3), 1e-9);
 
         Node legacyCoal = Node.generator(key(1), "coal", 230);
-        assertEquals(2, legacyCoal.generator().tier(), "old 150 kW coal plants load as Tier 2");
+        assertEquals(2, legacyCoal.generator().tier(), "old coal plants load as Tier 2");
         assertEquals(1, Node.generator(key(1), "gas", 120).generator().tier());
     }
 
@@ -684,6 +697,42 @@ class SimulatorTest {
         Node solarGen = gen(230, 100);
         assertNotNull(LinkRules.validate(g, charger, solarGen, -1));
         assertNotNull(LinkRules.validate(g, charger, panel(120, 100, 15), -1));
+    }
+
+    @Test
+    void generatorsExportOnlyThroughAStation() {
+        Node a = gen(230, 4000);
+        Node b = add(Node.generator(key(3), "gas", 230));
+        avail.put(b.id(), 8000.0);
+        Node pole = add(Node.pole(key(5)));
+        Node t = transformer(230, 7200);
+        assertNotNull(LinkRules.validate(g, a, pole, -1), "no generator straight onto a pole");
+        assertNotNull(LinkRules.validate(g, a, t, -1), "no generator straight into a transformer");
+
+        Node station = add(Node.station(key(2)));
+        assertNull(LinkRules.validate(g, a, station, -1));
+        g.addLink(Link.create(a, station, -1, CableType.OVERHEAD));
+        g.addLink(Link.create(b, station, -1, CableType.OVERHEAD));
+        assertNull(LinkRules.validate(g, station, t, -1), "the station exports to the grid");
+        g.addLink(Link.create(station, t, -1, CableType.OVERHEAD));
+        Node t2 = transformer(7200, 120);
+        g.addLink(Link.create(t, pole, -1, CableType.OVERHEAD));
+        g.addLink(Link.create(pole, t2, -1, CableType.OVERHEAD));
+        Node panel = panel(120, 100, 50);
+        g.addLink(Link.create(t2, panel, -1, CableType.OVERHEAD));
+        Node l = lamp(120, 5000);
+        g.addLink(Link.create(panel, l, 0, CableType.UNDERGROUND));
+
+        SimulationResult r = solve();
+        assertEquals(NodeStatus.POWERED, r.node(station.id()).status);
+        assertEquals(NodeStatus.POWERED, r.node(l.id()).status);
+        assertEquals(4000, r.node(a.id()).deliveredWatts, 1e-6, "the station pools both generators");
+        assertTrue(r.node(b.id()).deliveredWatts > 500, "gas covers the rest");
+
+        // A station on a transfer switch is a backup source.
+        Node ats = add(Node.transferSwitch(key(2), 240));
+        assertEquals(NodeType.INPUT_BACKUP, LinkRules.transferInputFor(station));
+        assertNull(LinkRules.validate(g, station, ats, -1));
     }
 
     @Test

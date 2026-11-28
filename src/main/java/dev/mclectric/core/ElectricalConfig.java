@@ -39,8 +39,8 @@ public final class ElectricalConfig {
     public double transformerCoolTime = 60.0;
 
     /** Grid battery tiers 1..3: usable capacity (kWh) and max charge/discharge power (W). */
-    public double[] batteryCapacities = {13.5, 100, 1000};
-    public double[] batteryRates = {5_000, 25_000, 250_000};
+    public double[] batteryCapacities = {13.5, 27, 54};
+    public double[] batteryRates = {5_000, 10_000, 20_000};
     /** One-way battery efficiency (charging and discharging each lose this much). */
     public double batteryEfficiency = 0.95;
 

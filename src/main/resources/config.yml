@@ -1,4 +1,6 @@
 # MCLectric configuration
+# Do not change: lets newer versions update this file safely.
+config-version: 2
 # Changes take effect with /mclectric reload (item materials and recipes need a restart).
 
 electrical:
@@ -14,20 +16,20 @@ electrical:
   # Voltage variants of panels, switches and lamps.
   distribution-voltages: [120, 230]
 
-# Every generator type comes in three tiers. Tier 1 is house-scale (e.g. blackout backup);
-# Tiers 2 and 3 are sized for power plants - a power plant is simply many generators linked
-# together. Any tier can be used anywhere.
+# Every generator type comes in three tiers. Tier 1 is house-scale (e.g. blackout backup); each
+# tier above is about twice the one below and burns fuel to match, so a big power plant is many
+# generators linked into a Generating Station - not one huge furnace. Any tier works anywhere.
 generators:
   solar:
     tier1: { rated-watts: 400 }
-    tier2: { rated-watts: 1600 }
-    tier3: { rated-watts: 6000 }
+    tier2: { rated-watts: 800 }
+    tier3: { rated-watts: 1600 }
     rain-factor: 0.3
     thunder-factor: 0.15
   wind:
     tier1: { rated-watts: 2500 }
-    tier2: { rated-watts: 10000 }
-    tier3: { rated-watts: 40000 }
+    tier2: { rated-watts: 5000 }
+    tier3: { rated-watts: 10000 }
     # m/s at the hub. Wind grows with height, storms; nearby blocks slow it.
     cut-in-speed: 3
     rated-speed: 12
@@ -40,24 +42,24 @@ generators:
     kwh-per-fuel: 2.0
     idle-burn: 0.3
     tier1: { rated-watts: 8000, tank-size: 8, warmup-seconds: 3 }
-    tier2: { rated-watts: 60000, tank-size: 64, warmup-seconds: 10 }
-    tier3: { rated-watts: 250000, tank-size: 256, warmup-seconds: 20 }
+    tier2: { rated-watts: 16000, tank-size: 16, warmup-seconds: 5 }
+    tier3: { rated-watts: 32000, tank-size: 32, warmup-seconds: 8 }
   oil:
     kwh-per-fuel: 8.0
     idle-burn: 0.3
     tier1: { rated-watts: 15000, tank-size: 8, warmup-seconds: 5 }
-    tier2: { rated-watts: 100000, tank-size: 64, warmup-seconds: 15 }
-    tier3: { rated-watts: 400000, tank-size: 256, warmup-seconds: 30 }
+    tier2: { rated-watts: 30000, tank-size: 16, warmup-seconds: 8 }
+    tier3: { rated-watts: 60000, tank-size: 32, warmup-seconds: 12 }
   coal:
     kwh-per-fuel: 2.5
     idle-burn: 0.4
-    tier1: { rated-watts: 25000, tank-size: 64, warmup-seconds: 20 }
-    tier2: { rated-watts: 150000, tank-size: 256, warmup-seconds: 30 }
-    tier3: { rated-watts: 600000, tank-size: 1024, warmup-seconds: 60 }
+    tier1: { rated-watts: 6000, tank-size: 64, warmup-seconds: 20 }
+    tier2: { rated-watts: 12000, tank-size: 128, warmup-seconds: 25 }
+    tier3: { rated-watts: 24000, tank-size: 256, warmup-seconds: 30 }
   battery:
     tier1: { capacity-kwh: 13.5, rate-watts: 5000 }
-    tier2: { capacity-kwh: 100, rate-watts: 25000 }
-    tier3: { capacity-kwh: 1000, rate-watts: 250000 }
+    tier2: { capacity-kwh: 27, rate-watts: 10000 }
+    tier3: { capacity-kwh: 54, rate-watts: 20000 }
     # one-way efficiency (charging and discharging each lose this much)
     efficiency: 0.95
 

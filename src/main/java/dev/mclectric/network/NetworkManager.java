@@ -263,6 +263,7 @@ public final class NetworkManager implements Listener {
         Node node = switch (item) {
             case BATTERY_CHARGER -> Node.charger(k, cfg.chargerRatedVoltage);
             case TRANSFER_SWITCH -> Node.transferSwitch(k, cfg.transferSwitchRatedVoltage);
+            case GENERATING_STATION -> Node.station(k);
             case UTILITY_POLE -> Node.pole(k);
             case TRANSFORMER_STEP_UP -> Node.transformer(k, 230, 7200, cfg.transformerDefaultKva);
             case TRANSFORMER_STEP_DOWN_120 -> Node.transformer(k, 7200, 120, cfg.transformerDefaultKva);
@@ -308,6 +309,29 @@ public final class NetworkManager implements Listener {
         ws.graph.addLink(l);
         changed(ws);
         return new LinkOutcome(l, null);
+    }
+
+    /** What a generating station is pooling right now. */
+    public record StationSummary(int generators, int producing, double deliveredWatts, double ratedWatts) { }
+
+    /** Totals over the generators linked straight into a station. */
+    public StationSummary stationSummary(Node station) {
+        WorldState ws = worlds.get(station.key().world());
+        if (ws == null) return new StationSummary(0, 0, 0, 0);
+        int count = 0, producing = 0;
+        double delivered = 0, rated = 0;
+        for (Link l : ws.graph.linksOf(station.id())) {
+            UUID other = l.from().equals(station.id()) ? l.to() : l.from();
+            Node gen = ws.graph.node(other);
+            if (gen == null || gen.type() != NodeType.GENERATOR) continue;
+            count++;
+            NodeReport r = report(gen);
+            delivered += r.deliveredWatts;
+            if (r.deliveredWatts > 1) producing++;
+            var type = s.generators.get(gen.generator().typeId());
+            if (type != null) rated += type.ratedWatts(gen);
+        }
+        return new StationSummary(count, producing, delivered, rated);
     }
 
     /** Removes the link between two nodes (either direction). @return the removed link or null. */
@@ -614,6 +638,10 @@ public final class NetworkManager implements Listener {
             screens.show(n.id(), b, ScreenRenderer.Mount.BLOCK_FACE, frontOf(n, b), DeviceScreens.battery(n, report, bat));
         } else if (n.type() == NodeType.TRANSFORMER && screens != null) {
             screens.show(n.id(), b, ScreenRenderer.Mount.BLOCK_FACE, frontOf(n, b), DeviceScreens.transformer(n, report));
+        } else if (n.type() == NodeType.STATION && screens != null) {
+            StationSummary sum = stationSummary(n);
+            screens.show(n.id(), b, ScreenRenderer.Mount.BLOCK_FACE, frontOf(n, b), DeviceScreens.station(n, report,
+                    sum.generators(), sum.producing(), sum.deliveredWatts(), sum.ratedWatts()));
         } else if (n.type() == NodeType.CHARGER && screens != null) {
             screens.show(n.id(), b, ScreenRenderer.Mount.BLOCK_FACE, frontOf(n, b), DeviceScreens.charger(n, report));
         } else if (n.type() == NodeType.SWITCH && b.getType() == Material.LEVER) {

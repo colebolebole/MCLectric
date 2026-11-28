@@ -49,25 +49,25 @@ public final class ConfigLoader {
         }
 
         gens.register(new SolarGenerator(
-                tiers(c, "generators.solar", "rated-watts", 400, 1_600, 6_000),
+                tiers(c, "generators.solar", "rated-watts", 400, 800, 1_600),
                 c.getDouble("generators.solar.rain-factor", 0.3),
                 c.getDouble("generators.solar.thunder-factor", 0.15)));
         gens.register(new WindGenerator(
-                tiers(c, "generators.wind", "rated-watts", 2_500, 10_000, 40_000),
+                tiers(c, "generators.wind", "rated-watts", 2_500, 5_000, 10_000),
                 c.getDouble("generators.wind.cut-in-speed", 3),
                 c.getDouble("generators.wind.rated-speed", 12),
                 c.getDouble("generators.wind.cut-out-speed", 25)));
 
         // Fuelled generators: kWh per fuel item; per tier rated watts, tank size (items), warm-up (s).
         gens.register(fuel(c, FuelGenerator.GAS, "Gas Generator", 2.0, 0.3,
-                new double[] {8_000, 8, 3}, new double[] {60_000, 64, 10}, new double[] {250_000, 256, 20}));
+                new double[] {8_000, 8, 3}, new double[] {16_000, 16, 5}, new double[] {32_000, 32, 8}));
         gens.register(fuel(c, FuelGenerator.OIL, "Oil Generator", 8.0, 0.3,
-                new double[] {15_000, 8, 5}, new double[] {100_000, 64, 15}, new double[] {400_000, 256, 30}));
+                new double[] {15_000, 8, 5}, new double[] {30_000, 16, 8}, new double[] {60_000, 32, 12}));
         gens.register(fuel(c, FuelGenerator.COAL, "Coal Generator", 2.5, 0.4,
-                new double[] {25_000, 64, 20}, new double[] {150_000, 256, 30}, new double[] {600_000, 1024, 60}));
+                new double[] {6_000, 64, 20}, new double[] {12_000, 128, 25}, new double[] {24_000, 256, 30}));
 
-        cfg.batteryCapacities = tiers(c, "generators.battery", "capacity-kwh", 13.5, 100, 1000);
-        cfg.batteryRates = tiers(c, "generators.battery", "rate-watts", 5_000, 25_000, 250_000);
+        cfg.batteryCapacities = tiers(c, "generators.battery", "capacity-kwh", 13.5, 27, 54);
+        cfg.batteryRates = tiers(c, "generators.battery", "rate-watts", 5_000, 10_000, 20_000);
         cfg.batteryEfficiency = c.getDouble("generators.battery.efficiency", cfg.batteryEfficiency);
         gens.register(new BatteryStorage(cfg));
     }

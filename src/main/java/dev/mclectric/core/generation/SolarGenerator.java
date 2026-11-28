@@ -22,7 +22,7 @@ public final class SolarGenerator implements GeneratorType {
 
     /** Tier 1 rating; tiers 2 and 3 are 4x and 15x. */
     public SolarGenerator(double peakWatts, double rainFactor, double thunderFactor) {
-        this(new double[] {peakWatts, peakWatts * 4, peakWatts * 15}, rainFactor, thunderFactor);
+        this(new double[] {peakWatts, peakWatts * 2, peakWatts * 4}, rainFactor, thunderFactor);
     }
 
     @Override public String id() { return ID; }

@@ -45,6 +45,10 @@ public final class Node {
         return n;
     }
 
+    public static Node station(BlockKey key) {
+        return new Node(NodeType.STATION, key, 0);
+    }
+
     public static Node pole(BlockKey key) {
         return new Node(NodeType.POLE, key, 0);
     }

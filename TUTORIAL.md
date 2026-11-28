@@ -45,6 +45,7 @@ The jar appears in `build\libs\`.
 Type **`/mcl menu`**, or **sneak + right-click the air** while holding the linking tool, to open the catalog window. Everything is sorted into categories:
 - Solar & Wind
 - Fuel Generators
+- Power Plants (the Generating Station)
 - Storage & Backup
 - Lines & Transformers
 - Home Wiring
@@ -70,8 +71,8 @@ Type `/mcl kits` for a clickable list (or use the catalog's Starter Kits page). 
 | `backup` | Gas generator + automatic transfer switch for a house |
 | `battery-backup` | Home battery + charger + transfer switch: silent, instant backup |
 | `battery` | Tier 2 grid batteries |
-| `power-plant` | Mixed solar + wind + gas + battery plant exporting at 138 kV |
-| `coal` | Two Tier 2 coal generators (300 kW) on a transmission line |
+| `power-plant` | Mixed solar + wind + gas + battery plant around a Generating Station, exporting at 138 kV |
+| `coal` | Four Tier 2 coal generators (48 kW) on a transmission line |
 | `oil` | Tier 1 oil (diesel) generator |
 
 ```
@@ -118,8 +119,9 @@ Every recipe is shaped. Letters: **I** iron ingot, **C** copper ingot, **G** gla
 | Coal Generator (Tier 1) | `KKK` / `K▣K` / `KXK` (K = bricks, ▣ = furnace) | 1 |
 | Grid Battery (Tier 1) | `ICI` / `XXX` / `ICI` | 1 |
 | Battery Charger | `CRC` / `IXI` / `CQC` | 1 |
-| **Any Tier 2 generator** | `A.A` / `.D.` / `A.A`: four Tier 1 of the same kind + a diamond | 1 |
-| **Any Tier 3 generator** | `A.A` / `.N.` / `A.A`: four Tier 2 of the same kind + a netherite ingot | 1 |
+| **Any Tier 2 generator** | `AOA`: two Tier 1 of the same kind + a gold ingot | 1 |
+| **Any Tier 3 generator** | `ADA`: two Tier 2 of the same kind + a diamond | 1 |
+| Generating Station | `CXC` / `IRI` / `III` | 1 |
 | Automatic Transfer Switch | `ILI` / `CRC` / `III` (L = lever) | 1 |
 | Gas Can | ` I ` / `I●I` / `III` (● = coal) | 2 |
 | Oil Barrel | `I▤I` / `I▤I` / `III` (▤ = dried kelp block) | 1 |
@@ -133,12 +135,12 @@ Every recipe is shaped. Letters: **I** iron ingot, **C** copper ingot, **G** gla
 Power always flows **downstream** through this chain:
 
 ```
- GENERATION            TRANSMISSION                 DISTRIBUTION                 IN THE HOUSE
-┌──────────┐   ┌────────────┐   ┌──────┐   ┌─────────────┐   ┌───────┐   ┌─────────┐   ┌────────┐   ┌──────┐
-│ Solar /  │──►│  Step-Up   │──►│ Poles│──►│  Step-Down  │──►│ Panel │──►│ Breaker │──►│ Switch │──►│ Lamp │
-│ Wind     │   │ 230V→7.2kV │   │      │   │ 7.2kV→120V  │   │       │   │(circuit)│   │(opt.)  │   │      │
-└──────────┘   └────────────┘   └──────┘   └─────────────┘   └───────┘   └─────────┘   └────────┘   └──────┘
-    230V            7.2kV         7.2kV          120V           120V         120V          120V        120V
+ GENERATION                        TRANSMISSION                 DISTRIBUTION                 IN THE HOUSE
+┌──────────┐   ┌──────────┐   ┌────────────┐   ┌──────┐   ┌─────────────┐   ┌───────┐   ┌─────────┐   ┌────────┐   ┌──────┐
+│ Solar /  │──►│Generating│──►│  Step-Up   │──►│ Poles│──►│  Step-Down  │──►│ Panel │──►│ Breaker │──►│ Switch │──►│ Lamp │
+│ Wind ... │   │ Station  │   │ 230V→7.2kV │   │      │   │ 7.2kV→120V  │   │       │   │(circuit)│   │(opt.)  │   │      │
+└──────────┘   └──────────┘   └────────────┘   └──────┘   └─────────────┘   └───────┘   └─────────┘   └────────┘   └──────┘
+    230V           230V            7.2kV         7.2kV          120V           120V         120V          120V        120V
 ```
 
 Why step up at all? Every cable wastes power as heat. Higher voltage carries the same power with less current, and the loss falls with the square of the current. A long line at 7.2 kV loses about 1000× less than the same line at 230 V.
@@ -147,15 +149,17 @@ Why step up at all? Every cable wastes power as heat. Higher voltage carries the
 
 | From | Can feed |
 |---|---|
-| Generator (any kind, incl. batteries) | Pole, Transformer, Transfer Switch (backup input) |
+| Generator (any kind, incl. batteries) | Generating Station, Transfer Switch (backup input), Battery Charger |
+| Generating Station | Pole, Transformer, Transfer Switch (backup input), Battery Charger |
 | Pole | Pole, Transformer, Transfer Switch (main input), Panel |
 | Transformer | Pole, Transformer, Transfer Switch (main input), Panel |
 | Transfer Switch | Panel |
 | Panel (one circuit) | Switch, Lamp |
 | Switch | Lamp |
 
-- **Feeds:** panels, switches and lamps each accept **one** feed only. Transformers accept several, so a row of solar panels can all go into one step-up.
-- **Transfer switches:** they have two inputs. A generator lands on the **backup** input; anything else lands on the **main** input.
+- **Generators export through a station:** a generator can't link straight onto a pole or transformer. Link every generator into a **Generating Station**, then the station into a step-up. One station takes any number of generators.
+- **Feeds:** panels, switches and lamps each accept **one** feed only.
+- **Transfer switches:** they have two inputs. A generator or station lands on the **backup** input; anything else lands on the **main** input.
 - **Panels:** a panel **must** be fed through a transformer (or a transfer switch). A panel wired straight to a generator won't turn on.
 
 ---
@@ -170,8 +174,9 @@ The example uses one solar panel, a short power line and a single-room house wit
 
 > **Tip:** Wind Turbines (lightning-rod blocks) give up to 2.5 kW, work at night, and are much stronger high up with open space around them. Mix both kinds for steady power. Every generator on the same line must use the **same** voltage (see Part 7).
 
-### Step 2 — Place the step-up transformer
-Place a **Step-Up Transformer (230V → 7.2kV)** within a few blocks of the solar panel. It comes pre-set, so no configuration is needed.
+### Step 2 — Place the Generating Station and the step-up transformer
+1. Place a **Generating Station** (chiseled polished blackstone) next to the solar panel. Every generator exports through a station: it pools any number of generators and shows their combined output on its screen.
+2. Place a **Step-Up Transformer (230V → 7.2kV)** beside the station. It comes pre-set, so no configuration is needed.
 
 A live **status screen** appears on the side of the transformer that faces you as you place it, so place it facing where you'll look at it from. The screen shows:
 - **Header:** turns green when it's live, grey when it's de-energized, orange when it's overloaded, and red when it's burnt out.
@@ -237,13 +242,14 @@ Make these connections in order:
 
 | # | Click first (upstream) | Then (downstream) | Cable used |
 |---|---|---|---|
-| 1 | Solar Panel | Step-Up Transformer | Overhead |
-| 2 | Step-Up Transformer | Pole 1 | Overhead |
-| 3 | Pole 1 | Pole 2 (repeat along the line) | Overhead |
-| 4 | Last pole | Step-Down Transformer | Overhead |
-| 5 | Step-Down Transformer | Panel | Overhead or Underground |
-| 6 | Panel → choose **Circuit 1** in the window | Switch | either |
-| 7 | Switch (click it to make it the source) | Lamp 1, then Lamp 2, then Lamp 3 | either |
+| 1 | Solar Panel | Generating Station | Overhead |
+| 2 | Generating Station | Step-Up Transformer | Overhead |
+| 3 | Step-Up Transformer | Pole 1 | Overhead |
+| 4 | Pole 1 | Pole 2 (repeat along the line) | Overhead |
+| 5 | Last pole | Step-Down Transformer | Overhead |
+| 6 | Step-Down Transformer | Panel | Overhead or Underground |
+| 7 | Panel → choose **Circuit 1** in the window | Switch | either |
+| 8 | Switch (click it to make it the source) | Lamp 1, then Lamp 2, then Lamp 3 | either |
 
 For step 6, right-clicking a panel opens a **circuit picker**. Click the breaker slot this wire belongs to, then right-click the switch.
 
@@ -301,7 +307,7 @@ Part 4 used **distribution** lines, the neighbourhood network on short poles at 
 | Can feed a house? | Yes (service drop into a panel) | No: step down first |
 
 ### Build it
-1. **Power plant.** Wire your generators into a **Transmission Step-Up (230V → 138kV)**. Every generator must be set to **230V**.
+1. **Power plant.** Link your generators into a **Generating Station**, and the station into a **Transmission Step-Up (230V → 138kV)**. Every generator must be set to **230V**.
 2. **Towers.** Build tall towers (iron bars, walls or fences look great) and top each with a **Utility Pole Insulator**. Space them up to **64 blocks** apart with clear line of sight between the tops.
 3. **String the line.** With **High-Voltage Cable** in your inventory (the tool picks it automatically for 138 kV), link step-up → tower → tower → … → **Substation Transformer (138kV → 7.2kV)**.
 4. **Neighbourhood.** From the substation, switch to **Overhead Cable** and continue exactly as in Part 4: poles → step-down transformer (7.2kV → 120V) → panel.
@@ -327,27 +333,30 @@ Transmission lines also span twice as far, so you need half the towers.
 ### Generator tiers
 Every kind of generator comes in **three tiers**:
 - **Tier 1** is house-scale, the kind you'd use to keep a home lit in a blackout.
-- **Tiers 2 and 3** are sized for power plants.
+- **Tier 2** is about twice Tier 1, and **Tier 3** about twice Tier 2. Fuel use rises to match, so a bigger unit saves space, not fuel.
+- A big power plant is therefore **many generators**, not one huge furnace.
 
-Any tier works anywhere. Craft a higher tier from four of the tier below plus a diamond (Tier 2) or a netherite ingot (Tier 3).
+Any tier works anywhere. Craft a higher tier from two of the tier below plus a gold ingot (Tier 2) or a diamond (Tier 3). Coal is the cheapest fuel to get, so coal generators are the weakest of the fuelled ones.
 
 | | Tier 1 | Tier 2 | Tier 3 |
 |---|---|---|---|
-| Solar Panel (daylight detector) | 400 W | 1.6 kW | 6 kW |
-| Wind Turbine (lightning rod) | 2.5 kW | 10 kW | 40 kW |
-| Gas Generator (smoker), burns Gas Cans | 8 kW · tank 8 · starts in 3 s | 60 kW · 64 · 10 s | 250 kW · 256 · 20 s |
-| Oil Generator (blast furnace), burns Oil Barrels | 15 kW · tank 8 · 5 s | 100 kW · 64 · 15 s | 400 kW · 256 · 30 s |
-| Coal Generator (furnace), burns coal (block = 9) | 25 kW · tank 64 · 20 s | 150 kW · 256 · 30 s | 600 kW · 1024 · 60 s |
-| Grid Battery (lodestone) | 13.5 kWh · 5 kW | 100 kWh · 25 kW | 1000 kWh · 250 kW |
+| Solar Panel (daylight detector) | 400 W | 800 W | 1.6 kW |
+| Wind Turbine (lightning rod) | 2.5 kW | 5 kW | 10 kW |
+| Gas Generator (smoker), burns Gas Cans | 8 kW · tank 8 · starts in 3 s | 16 kW · 16 · 5 s | 32 kW · 32 · 8 s |
+| Oil Generator (blast furnace), burns Oil Barrels | 15 kW · tank 8 · 5 s | 30 kW · 16 · 8 s | 60 kW · 32 · 12 s |
+| Coal Generator (furnace), burns coal (block = 9) | 6 kW · tank 64 · 20 s | 12 kW · 128 · 25 s | 24 kW · 256 · 30 s |
+| Grid Battery (lodestone) | 13.5 kWh · 5 kW | 27 kWh · 10 kW | 54 kWh · 20 kW |
 
 - **Default output:** Tier 1 gas generators and Tier 1 batteries output **120 V** to match a house. Everything else outputs **230 V**, ready for a step-up transformer.
 - **Fuel energy:** each fuel item holds a fixed amount: a Gas Can is 2 kWh, an Oil Barrel 8 kWh, one coal 2.5 kWh. So bigger tiers go through fuel faster.
 
 ### Power plants
-A power plant is simply **many generators in one place**, of any mix: solar, wind, gas, coal and batteries.
-1. Link them all to one pole (the plant's bus).
-2. Link the pole into a step-up: **Transmission Step-Up** for long range, or the **7.2 kV Step-Up** for a nearby neighbourhood.
+A power plant is **many generators feeding one Generating Station**, of any mix: solar, wind, gas, coal and batteries.
+1. Place a **Generating Station** and link every generator and battery into it. There's no limit on how many.
+2. Link the station into a step-up: **Transmission Step-Up** for long range, or the **7.2 kV Step-Up** for a nearby neighbourhood.
 3. Run the line to where the power is needed.
+
+The station's screen shows the plant's total output, how many units are producing, and an output bar against the plant's combined rating. Generators can't link onto a pole or transformer themselves: everything that goes onto the grid passes through a station.
 
 **Many plants can feed the same grid** from different places. The grid always dispatches them in **merit order**:
 1. **Solar and wind first**, because they're free.
@@ -378,7 +387,7 @@ A **Grid Battery** (lodestone; sizes in the tier table above) works like real gr
   - **CHARGE** charges only, holding a full reserve for emergencies.
   - **OFF** disconnects it.
 
-Wire batteries like any generator: battery → pole or step-up → grid. The `solar` kit pairs eight solar panels with a Tier 2 battery, so the lights stay on at night.
+Wire batteries like any generator: battery → Generating Station → step-up → grid. The `solar` kit pairs eight solar panels with a Tier 2 battery, so the lights stay on at night.
 
 ### Battery Charger
 A **Battery Charger** (waxed cut copper) charges batteries from a supply that can't otherwise reach them. Link power **into** the charger (a step-down, pole, transformer, even solar), then link the charger → battery. Its status screen shows the charging power, or `FULL` once the batteries are topped up.
@@ -488,14 +497,17 @@ Wiring transformers in a circle (A → B → A) is a fault, and that section shu
 
 Edit `plugins/MCLectric/config.yml`, then run `/mcl reload`. Item materials and recipes need a full restart.
 
+> **Upgrading from 0.4.x:** the first start of 0.5 rebalances the generator tiers. It resets only the `generators` section of an older `config.yml` to the new defaults, keeps every other setting, and saves the old file as `config-v1.yml.bak`. Generators already wired straight onto a pole or transformer keep working, but new links must go through a Generating Station.
+
 | Setting | Default | Meaning |
 |---|---|---|
 | `electrical.overvoltage-tolerance` | `0.10` | Burn-out threshold above rated voltage |
 | `electrical.brownout-threshold` | `0.80` | Below this fraction of rated voltage, loads stay off |
 | `electrical.generator-voltages` | `[120, 230]` | Choices in the generator window |
 | `electrical.transformer-voltages` | `[120, 230, 7200, 14400, 69000, 138000]` | Transformer tap choices |
-| `generators.solar.peak-watts` | `400` | Solar output at noon |
-| `generators.wind.rated-watts` | `2500` | Turbine output at rated wind speed |
+| `generators.<type>.tierN.rated-watts` | see the tier table in Part 6 | Output of each generator tier |
+| `generators.<fuel>.tierN.tank-size` / `warmup-seconds` | see Part 6 | Tank size (fuel items) and start-up time |
+| `generators.battery.tierN.capacity-kwh` / `rate-watts` | see Part 6 | Battery size and charge/discharge power |
 | `cables.overhead.max-span` / `blocks-per-item` | `32` / `8` | Overhead reach and cable cost |
 | `cables.underground.max-span` / `blocks-per-item` | `24` / `4` | Underground reach and cable cost |
 | `cables.high-voltage.max-span` / `blocks-per-item` | `64` / `8` | Transmission reach and cable cost |
@@ -521,6 +533,7 @@ Edit `plugins/MCLectric/config.yml`, then run `/mcl reload`. Item materials and 
 | Lamps stay dark, panel says **"Needs a service transformer"** | Panel is fed straight from a generator line | Put a step-down transformer between the line and the panel |
 | Lamps dark, status **Brownout** | Voltage too low: wrong taps, a 120V generator into a 230V step-up, 230V lamps on 120V, or not enough generation | Inspect each part along the chain and compare voltages; add generators |
 | Lamps dark at night | Solar only | Add wind turbines |
+| **"Generators export through a Generating Station"** | Linking a generator straight onto a pole or transformer | Link the generator into a Generating Station, then the station into the step-up |
 | **"Overhead line is blocked at x, y, z"** | A block sits between the two ends | Clear the path, raise the poles, or use underground cable |
 | **"This line carries 138kV - … is only rated for 14.4kV"** | Distribution cable on a transmission line | Use High-Voltage Cable, or step down with a substation first |
 | **"High-voltage cable is for transmission lines"** | Trying to run HV cable into a house | Step down to 7.2 kV, then 120V, and use Overhead Cable for the service drop |

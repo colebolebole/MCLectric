@@ -101,6 +101,7 @@ public final class ItemServiceImpl implements ItemService {
         return switch (item) {
             case GAS_CAN, OIL_BARREL -> NamedTextColor.RED;
             case TRANSFER_SWITCH, BATTERY_CHARGER -> NamedTextColor.YELLOW;
+            case GENERATING_STATION -> NamedTextColor.GREEN;
             case UTILITY_POLE, TRANSFORMER_STEP_UP, TRANSFORMER_STEP_DOWN_120, TRANSFORMER_STEP_DOWN_230 -> NamedTextColor.AQUA;
             case TRANSFORMER_TRANSMISSION_UP, TRANSFORMER_SUBSTATION, CABLE_HIGH_VOLTAGE -> NamedTextColor.DARK_AQUA;
             case PANEL_120, PANEL_230, SWITCH_120, SWITCH_230, LAMP_120, LAMP_230 -> NamedTextColor.YELLOW;
@@ -130,7 +131,8 @@ public final class ItemServiceImpl implements ItemService {
                     ? " - more up high and in storms." : " in full sun."));
         }
         lines.add(tier == 1 ? "Tier 1: house-scale - e.g. backup in a blackout."
-                : "Tier " + tier + ": power-plant scale - group many to build a plant.");
+                : "Tier " + tier + ": " + (tier == 2 ? "2x" : "4x") + " Tier 1, and uses fuel to match.");
+        lines.add("Exports through a Generating Station.");
         lines.add("Right-click to configure.");
     }
 
@@ -147,6 +149,11 @@ public final class ItemServiceImpl implements ItemService {
             return out;
         }
         switch (item) {
+            case GENERATING_STATION -> {
+                lines.add("The hub of a power plant: link any number");
+                lines.add("of generators into it, then link it to a");
+                lines.add("step-up transformer to export to the grid.");
+            }
             case BATTERY_CHARGER -> {
                 lines.add("Link utility power (or a pole, transformer,");
                 lines.add("even solar) into it, then link it to batteries.");

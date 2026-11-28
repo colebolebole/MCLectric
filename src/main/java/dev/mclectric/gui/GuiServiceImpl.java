@@ -300,6 +300,12 @@ public final class GuiServiceImpl implements GuiService, Listener {
                 out.add(plain(r.secondaryVoltage > 0 ? "Charging batteries at " + volts(r.secondaryVoltage)
                         : r.voltage > 0 ? "No battery connected" : "No input power - batteries on their own"));
             }
+            case STATION -> {
+                var sum = s.network.stationSummary(node);
+                out.add(plain("Bus: " + volts(r.voltage)));
+                out.add(plain("Generators: " + sum.generators() + " (" + sum.producing() + " producing)"));
+                out.add(plain("Output: " + watts(sum.deliveredWatts()) + " of " + watts(sum.ratedWatts()) + " rated"));
+            }
             case POLE -> {
                 out.add(plain("Voltage: " + volts(r.voltage)));
                 out.add(plain("Links: " + graph.linksOf(node.id()).size()));
@@ -346,6 +352,7 @@ public final class GuiServiceImpl implements GuiService, Listener {
     private static String typeName(Node node) {
         return switch (node.type()) {
             case GENERATOR -> "Generator";
+            case STATION -> "Generating station";
             case POLE -> "Utility pole";
             case TRANSFORMER -> "Transformer";
             case TRANSFER_SWITCH -> "Transfer switch";

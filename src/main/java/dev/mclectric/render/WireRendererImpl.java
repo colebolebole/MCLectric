@@ -108,7 +108,8 @@ public final class WireRendererImpl implements WireRenderer {
     }
 
     private static boolean isGridLevel(Node n) {
-        return n.type() == NodeType.GENERATOR || n.type() == NodeType.POLE || n.type() == NodeType.TRANSFORMER;
+        return n.type() == NodeType.GENERATOR || n.type() == NodeType.STATION || n.type() == NodeType.POLE
+                || n.type() == NodeType.TRANSFORMER;
     }
 
     /** Attach point of a node: block centre, raised to the top of the rod on poles. */
