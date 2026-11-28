@@ -126,10 +126,23 @@ public final class GridGraph {
     public static GridGraph fromData(String world, Data data) {
         GridGraph g = new GridGraph(world);
         if (data == null) return g;
-        if (data.nodes != null) for (Node n : data.nodes) if (n != null && n.key() != null) g.addNode(n);
+        // Skip damaged entries (two nodes on one block, repeated ids, dangling or repeated links)
+        // instead of failing: a failed load would start the world empty and the next save would
+        // overwrite the whole grid.
+        if (data.nodes != null) {
+            for (Node n : data.nodes) {
+                if (n == null || n.key() == null || n.id() == null || n.type() == null) continue;
+                if ((n.type() == NodeType.GENERATOR && n.generator() == null)
+                        || (n.type() == NodeType.TRANSFORMER && n.transformer() == null)
+                        || (n.type() == NodeType.PANEL && n.panel() == null)) continue;
+                if (g.nodes.containsKey(n.id()) || g.byKey.containsKey(n.key())) continue;
+                g.addNode(n);
+            }
+        }
         if (data.links != null) {
             for (Link l : data.links) {
-                if (l != null && g.nodes.containsKey(l.from()) && g.nodes.containsKey(l.to())) g.addLink(l);
+                if (l == null || l.id() == null || g.links.containsKey(l.id())) continue;
+                if (g.nodes.containsKey(l.from()) && g.nodes.containsKey(l.to())) g.addLink(l);
             }
         }
         return g;

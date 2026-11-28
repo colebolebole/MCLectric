@@ -378,7 +378,7 @@ Right-click a generator to open its window:
   - **OFF** never runs it.
 - **Output voltage:** 120 V or 230 V.
 
-Its front shows a live screen with output, fuel bar and minutes left. Running generators light up and smoke. **Hoppers** pointed into a generator feed its fuel tank, so a coal plant can run off a chest of coal. Fuel use follows the load: an idle engine still burns 30–40 % of full-load fuel.
+Its front shows a live screen with output, fuel bar and minutes left. Running generators light up and smoke. **Hoppers** pointed into a generator feed its fuel tank, so a coal plant can run off a chest of coal. Fuel use follows the load: an idle engine still burns 30–40 % of full-load fuel. New generators start with an empty tank; breaking one drops the whole fuel items left in it.
 
 ### Grid batteries
 A **Grid Battery** (lodestone; sizes in the tier table above) works like real grid storage:

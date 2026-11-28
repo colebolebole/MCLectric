@@ -172,8 +172,8 @@ public final class NetworkManager implements Listener {
         WorldState ws = worlds.get(world);
         if (ws == null || !ws.unsaved) return;
         ws.unsaved = false;
-        String json = store.serialize(ws.graph);
-        Bukkit.getScheduler().runTaskAsynchronously(s.plugin, () -> store.write(world, json));
+        var snap = store.serialize(ws.graph);
+        Bukkit.getScheduler().runTaskAsynchronously(s.plugin, () -> store.write(world, snap));
     }
 
     // =====================================================================================
@@ -252,9 +252,8 @@ public final class NetworkManager implements Listener {
                     && (item == McItem.GAS_GENERATOR || item == McItem.GRID_BATTERY);
             Node gen = Node.generator(k, item.generatorTypeId(), houseBackup ? 120 : defaultGenV);
             gen.generator().setTier(item.tier());
-            // Tier 1 fuelled generators come with a little fuel so they can be tried out straight away.
-            if (item == McItem.GAS_GENERATOR) gen.generator().setFuel(2);
-            if (item == McItem.OIL_GENERATOR) gen.generator().setFuel(1);
+            // Generators start empty: fuel is never created by placing one (breaking it hands the
+            // leftover fuel back instead, see BlockListener#dropFor).
             WorldState ws = state(k.world());
             ws.graph.addNode(gen);
             changed(ws);

@@ -28,7 +28,7 @@ For a step-by-step build of a complete power plant with battery backup, see [POW
 | Battery Charger | waxed cut copper | Charges batteries from utility power (one-way); lets a battery on a transfer switch stay full until an outage. Has a status screen. |
 | Automatic Transfer Switch | dark oak sign | Utility on the main input, generator or battery on the backup input, output to a panel. Starts the generator and transfers when the utility fails, then transfers back when it returns. |
 | Utility Pole Insulator | end rod | Junction for line segments. Carries any voltage. Lightning can burn it out. |
-| Step-Up / Step-Down Transformer | iron block | Output = input × secondary/primary. Taps (120 V / 230 V / 7.2 kV / 14.4 kV) and kVA size are set in its GUI while de-energized. A status screen on the side facing whoever placed it shows taps, load, voltages and heat. |
+| Step-Up / Step-Down Transformer | iron block | Output = input × secondary/primary. Taps (120 V / 230 V / 7.2 kV / 14.4 kV) are set in its GUI while de-energized; its kVA rating can be changed at any time. A status screen on the side facing whoever placed it shows taps, load, voltages and heat. |
 | Electrical Panel (120 V / 230 V) | pale oak sign | Holds a main breaker plus 12 circuit breakers. Must be fed by a transformer. A lit status screen over the sign shows live amps, load, status and tripped circuits. |
 | Circuit Breakers 15–50 A, Main 100/200 A | — | Installed in the panel GUI. Trip on overcurrent: thermal (time-delayed) or instant at 5×. |
 | Light Switch (120 V / 230 V) | lever | Optional between a circuit and its lamps. |

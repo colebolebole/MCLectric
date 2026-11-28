@@ -46,6 +46,10 @@ public final class FuelListener implements Listener {
             if (live == null) return;
             ItemStack one = moved.asOne();
             if (!source.containsAtLeast(one, 1)) return;
+            // Only take the item if all of it fits: a coal block (9) into a nearly full tank would
+            // otherwise be used up for just the room that was left.
+            if (!(s.generators.get(live.generator().typeId()) instanceof dev.mclectric.core.generation.FuelGenerator fg)
+                    || live.generator().fuel() + value > fg.tankUnits(live.generator().tier()) + 1e-9) return;
             if (s.network.addFuel(live, value) > 0) source.removeItem(one);
         });
     }

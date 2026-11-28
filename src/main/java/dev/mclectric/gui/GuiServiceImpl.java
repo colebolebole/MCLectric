@@ -120,6 +120,13 @@ public final class GuiServiceImpl implements GuiService, Listener {
     @EventHandler(ignoreCancelled = false)
     public void onClick(InventoryClickEvent e) {
         Inventory top = e.getView().getTopInventory();
+        boolean ours = top.getHolder() instanceof CatalogGui.Holder || top.getHolder() instanceof GuiHolder;
+        if (ours && e.getRawSlot() >= top.getSize() && ownInventoryClick(e.getClick())) {
+            // Plain clicks in the player's own inventory are theirs: picking up a breaker or fuel to
+            // click (or drag) it onto a slot must work. Only clicks that could move items into or
+            // out of the window are handled below.
+            return;
+        }
         if (top.getHolder() instanceof CatalogGui.Holder ch) {
             e.setCancelled(true);
             int raw = e.getRawSlot();
@@ -236,6 +243,18 @@ public final class GuiServiceImpl implements GuiService, Listener {
     }
 
     // ---- helpers -----------------------------------------------------------------------
+
+    /**
+     * Clicks in the player's own inventory that can't touch the window: everything except
+     * shift-clicks (move to the other inventory), double-clicks (collect matching items, which
+     * would pull icons out of the window) and other cross-inventory actions.
+     */
+    private static boolean ownInventoryClick(ClickType click) {
+        return switch (click) {
+            case LEFT, RIGHT, NUMBER_KEY, DROP, CONTROL_DROP, SWAP_OFFHAND, MIDDLE, CREATIVE -> true;
+            default -> false;
+        };
+    }
 
     private static boolean expectedType(GuiHolder holder, Node node) {
         return switch (holder.kind()) {

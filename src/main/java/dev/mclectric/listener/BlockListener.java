@@ -266,6 +266,7 @@ public final class BlockListener implements Listener {
             dropBreaker(w, at, panel.main(), true);
             for (int i = 0; i < panel.slotCount(); i++) dropBreaker(w, at, panel.circuit(i), false);
         }
+        dropFuel(w, at, node);
 
         java.util.Map<CableType, Integer> refunds = new java.util.EnumMap<>(CableType.class);
         ElectricalConfig cfg = s.config;
@@ -275,6 +276,23 @@ public final class BlockListener implements Listener {
             refunds.merge(l.cable(), n, Integer::sum);
         }
         refunds.forEach((type, n) -> dropStacks(w, at, McItem.cableFor(type), n));
+    }
+
+    /** A fuelled generator's tank empties onto the ground as whole fuel items (part-used fuel is lost). */
+    private void dropFuel(World w, Location at, Node node) {
+        if (node.type() != NodeType.GENERATOR || node.generator() == null) return;
+        int units = (int) Math.floor(node.generator().fuel() + 1e-9);
+        if (units <= 0) return;
+        switch (node.generator().typeId()) {
+            case dev.mclectric.core.generation.FuelGenerator.GAS -> dropStacks(w, at, McItem.GAS_CAN, units);
+            case dev.mclectric.core.generation.FuelGenerator.OIL -> dropStacks(w, at, McItem.OIL_BARREL, units);
+            case dev.mclectric.core.generation.FuelGenerator.COAL -> {
+                for (int left = units; left > 0; left -= 64) {
+                    w.dropItemNaturally(at, new ItemStack(Material.COAL, Math.min(64, left)));
+                }
+            }
+            default -> { }
+        }
     }
 
     private void dropBreaker(World w, Location at, BreakerSlot slot, boolean main) {

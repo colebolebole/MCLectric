@@ -21,6 +21,12 @@ public final class NetworkStore {
     private final Path dir;
     private final Logger log;
     private final Gson gson = new GsonBuilder().setPrettyPrinting().create();
+    /** Snapshots are numbered when taken; a write never replaces a file with an older snapshot. */
+    private final java.util.concurrent.atomic.AtomicLong nextSeq = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.Map<String, Long> written = new java.util.HashMap<>();
+
+    /** A serialized grid and the order it was taken in. */
+    public record Snapshot(String json, long seq) { }
 
     public NetworkStore(Path dir, Logger log) {
         this.dir = dir;
@@ -48,18 +54,25 @@ public final class NetworkStore {
     }
 
     /** Main thread: snapshot the graph to JSON. */
-    public String serialize(GridGraph graph) {
-        return gson.toJson(graph.toData());
+    public Snapshot serialize(GridGraph graph) {
+        return new Snapshot(gson.toJson(graph.toData()), nextSeq.incrementAndGet());
     }
 
-    /** Any thread: atomically write a snapshot produced by {@link #serialize}. */
-    public synchronized void write(String world, String json) {
+    /**
+     * Any thread: atomically write a snapshot produced by {@link #serialize}. A background save that
+     * runs late (for example after the shutdown save) is skipped rather than writing older data.
+     */
+    public synchronized void write(String world, Snapshot snap) {
+        Long last = written.get(world);
+        if (last != null && last >= snap.seq()) return;
+        String json = snap.json();
         try {
             Files.createDirectories(dir);
             Path f = file(world);
             Path tmp = f.resolveSibling(f.getFileName() + ".tmp");
             Files.writeString(tmp, json, StandardCharsets.UTF_8);
             Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            written.put(world, snap.seq());
         } catch (IOException e) {
             log.log(Level.SEVERE, "Failed to save grid for world " + world, e);
         }

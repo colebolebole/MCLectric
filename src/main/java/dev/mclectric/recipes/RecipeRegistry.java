@@ -46,6 +46,7 @@ public final class RecipeRegistry {
 
     public void registerAll() {
         List<NamespacedKey> keys = new ArrayList<>();
+        Map<NamespacedKey, Map<McItem, Integer>> required = new HashMap<>();
         for (Def def : definitions()) {
             NamespacedKey key = new NamespacedKey(s.plugin, def.item().id());
             ShapedRecipe recipe = new ShapedRecipe(key, s.items.create(def.item(), def.yield()));
@@ -58,8 +59,11 @@ public final class RecipeRegistry {
                     if (c == ' ') continue;
                     McItem part = def.custom().get(c);
                     if (part != null) {
-                        // An MCLectric item as ingredient (tier upgrades): must be that exact item.
-                        recipe.setIngredient(c, new RecipeChoice.ExactChoice(s.items.create(part, 1)));
+                        // An MCLectric item as ingredient (tier upgrades): matched by material here,
+                        // then checked by item id in RecipeListener - so lore or config changes never
+                        // stop older items from matching.
+                        recipe.setIngredient(c, new RecipeChoice.MaterialChoice(s.items.material(part)));
+                        required.computeIfAbsent(key, k -> new HashMap<>()).merge(part, 1, Integer::sum);
                         continue;
                     }
                     Material m = letters.get(c);
@@ -72,7 +76,7 @@ public final class RecipeRegistry {
             Bukkit.addRecipe(recipe);
             keys.add(key);
         }
-        s.plugin.getServer().getPluginManager().registerEvents(new RecipeListener(s, keys), s.plugin);
+        s.plugin.getServer().getPluginManager().registerEvents(new RecipeListener(s, keys, required), s.plugin);
     }
 
     /**
