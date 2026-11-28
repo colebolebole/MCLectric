@@ -233,7 +233,7 @@ How the tool works:
   - Pick a **breaker** (circuit) or a **switch** once, then click every lamp in turn.
   - When you link to a **pole**, the new pole becomes the source, so you can string a line pole → pole → pole without reselecting.
   - Clicking something the source can't feed (say, another switch) makes that the new source.
-  - **Right-click the source again**, **left-click**, or **right-click the air** to deselect it.
+  - **Right-click the source again**, **left-click**, **right-click the air**, or **sneak + right-click the ground** to deselect it and start a new link.
   - The selection survives switching items and lasts 5 minutes; yellow sparkles mark it while you hold the tool.
 - The action bar confirms every step: `Connected switch -> light (3.0 blocks, 1 Overhead Cable) - still linking from this switch`.
 - Cable is used up by distance. Overhead cable covers 8 blocks per item (max span 32); underground covers 4 blocks per item (max span 24).

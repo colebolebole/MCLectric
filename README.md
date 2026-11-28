@@ -47,7 +47,7 @@ Tier 1 is house-scale. Each tier above is about twice the one below and burns fu
 2. Right-click the **upstream** component, then the **downstream** one. For a panel, choose the circuit (breaker slot) in the window that opens.
    - The tool **remembers the source**: after linking, keep clicking more lamps or switches from the same breaker or switch.
    - Linking to a pole moves the source to that pole, for stringing lines.
-   - Right-click the source again, left-click, or right-click the air to deselect it.
+   - Right-click the source again, left-click, right-click the air, or sneak + right-click the ground to deselect it and start fresh.
 3. **Sneak + left-click** cycles the tool's mode: CONNECT → DISCONNECT → INSPECT. Disconnecting refunds the cable.
 4. **Sneak + right-click** cuts a line in any mode except INSPECT:
    - It cuts the line between the selected part and the one clicked.

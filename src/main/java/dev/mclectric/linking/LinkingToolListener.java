@@ -169,6 +169,16 @@ public final class LinkingToolListener implements Listener {
         Session ses = session(p);
         Optional<Node> hit = s.network.nodeAt(block);
         if (hit.isEmpty()) {
+            // Sneak + right-click the ground (any ordinary block): forget the remembered source.
+            if (p.isSneaking()) {
+                if (ses.hasPending()) {
+                    ses.clearPending();
+                    bar(p, "Selection cleared - right-click a component to start a new link", NamedTextColor.GRAY);
+                } else {
+                    bar(p, "Nothing selected", NamedTextColor.GRAY);
+                }
+                return;
+            }
             error(p, "Not an electrical component");
             return;
         }
@@ -202,7 +212,7 @@ public final class LinkingToolListener implements Listener {
             }
             ses.setPending(clicked, -1);
             bar(p, "Selected " + LinkRules.pretty(clicked.type())
-                    + " - right-click the downstream component (left-click to deselect)",
+                    + " - right-click the downstream component (sneak + right-click the ground to deselect)",
                     NamedTextColor.YELLOW);
             return;
         }
