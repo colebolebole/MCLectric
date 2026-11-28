@@ -62,6 +62,9 @@ public final class LinkingToolListener implements Listener {
         String pendingWorld;
         int pendingCircuit = -1;
         long pendingAt;
+        /** Last block right-clicked and the server tick it happened on, to drop duplicate events. */
+        String lastClick;
+        int lastClickTick = Integer.MIN_VALUE;
 
         boolean hasPending() { return pendingId != null; }
 
@@ -103,12 +106,15 @@ public final class LinkingToolListener implements Listener {
         switch (action) {
             case LEFT_CLICK_AIR, LEFT_CLICK_BLOCK -> {
                 if (p.isSneaking()) cycleMode(p);
+                else deselect(p);
             }
             case RIGHT_CLICK_BLOCK -> {
-                if (e.getClickedBlock() != null) useOn(p, e.getClickedBlock());
+                Block b = e.getClickedBlock();
+                if (b != null && !duplicate(p, b)) useOn(p, b);
             }
             case RIGHT_CLICK_AIR -> {
                 if (p.isSneaking()) s.gui.openCatalog(p);
+                else deselect(p);
             }
             default -> { }
         }
@@ -127,6 +133,29 @@ public final class LinkingToolListener implements Listener {
     // =====================================================================================
     // interaction
     // =====================================================================================
+
+    /**
+     * The client can send one right-click on a block as two interact events (e.g. once per use
+     * packet). Handling both made clicking the selected part deselect it and instantly re-select it,
+     * so a repeat on the same block within a few ticks is ignored.
+     */
+    private boolean duplicate(Player p, Block b) {
+        Session ses = session(p);
+        String key = b.getWorld().getName() + ":" + b.getX() + "," + b.getY() + "," + b.getZ();
+        int now = Bukkit.getCurrentTick();
+        boolean dup = key.equals(ses.lastClick) && now - ses.lastClickTick < 4;
+        ses.lastClick = key;
+        ses.lastClickTick = now;
+        return dup;
+    }
+
+    /** Left-click, or right-click the air: drop the current selection. */
+    private void deselect(Player p) {
+        Session ses = session(p);
+        if (!ses.hasPending()) return;
+        ses.clearPending();
+        bar(p, "Selection cleared", NamedTextColor.GRAY);
+    }
 
     private void cycleMode(Player p) {
         Session ses = session(p);
@@ -173,7 +202,7 @@ public final class LinkingToolListener implements Listener {
             }
             ses.setPending(clicked, -1);
             bar(p, "Selected " + LinkRules.pretty(clicked.type())
-                    + " - right-click the downstream component (sneak+left-click to change mode)",
+                    + " - right-click the downstream component (left-click to deselect)",
                     NamedTextColor.YELLOW);
             return;
         }
