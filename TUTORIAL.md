@@ -11,9 +11,9 @@ This guide goes from an empty server to a lit house: you install the plugin, gat
 - **Java 25** to run the server.
 
 ### Install
-1. Download `MCLectric-0.4.0.jar` from the [v0.4.0 release](https://github.com/colebolebole/MCLectric/releases/tag/v0.4.0). The repo is private, so you need access. With the GitHub CLI:
+1. Download `MCLectric-0.5.0.jar` from the [v0.5.0 release](https://github.com/colebolebole/MCLectric/releases/tag/v0.5.0). The repo is private, so you need access. With the GitHub CLI:
    ```powershell
-   gh release download v0.4.0 -R colebolebole/MCLectric
+   gh release download v0.5.0 -R colebolebole/MCLectric
    ```
 2. Copy the jar into your server's `plugins/` folder.
 3. Start (or restart) the server. The console should show:
