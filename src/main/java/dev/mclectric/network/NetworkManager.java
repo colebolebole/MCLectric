@@ -606,14 +606,16 @@ public final class NetworkManager implements Listener {
                 b.getWorld().spawnParticle(org.bukkit.Particle.CAMPFIRE_COSY_SMOKE,
                         b.getX() + 0.5, b.getY() + 1.1, b.getZ() + 0.5, 2, 0.1, 0.05, 0.1, 0.01);
             }
-            BlockFace face = data instanceof org.bukkit.block.data.Directional d ? d.getFacing() : frontOf(n);
-            screens.show(n.id(), b, ScreenRenderer.Mount.BLOCK_FACE, face,
+            if (n.facing() == null && data instanceof org.bukkit.block.data.Directional d) n.setFacing(d.getFacing().name());
+            screens.show(n.id(), b, ScreenRenderer.Mount.BLOCK_FACE, frontOf(n, b),
                     DeviceScreens.fuelGenerator(n, report, fg, isStarting(n)));
         } else if (n.type() == NodeType.GENERATOR && screens != null
                 && s.generators.get(n.generator().typeId()) instanceof BatteryStorage bat) {
-            screens.show(n.id(), b, ScreenRenderer.Mount.BLOCK_FACE, frontOf(n), DeviceScreens.battery(n, report, bat));
+            screens.show(n.id(), b, ScreenRenderer.Mount.BLOCK_FACE, frontOf(n, b), DeviceScreens.battery(n, report, bat));
         } else if (n.type() == NodeType.TRANSFORMER && screens != null) {
-            screens.show(n.id(), b, ScreenRenderer.Mount.BLOCK_FACE, frontOf(n), DeviceScreens.transformer(n, report));
+            screens.show(n.id(), b, ScreenRenderer.Mount.BLOCK_FACE, frontOf(n, b), DeviceScreens.transformer(n, report));
+        } else if (n.type() == NodeType.CHARGER && screens != null) {
+            screens.show(n.id(), b, ScreenRenderer.Mount.BLOCK_FACE, frontOf(n, b), DeviceScreens.charger(n, report));
         } else if (n.type() == NodeType.SWITCH && b.getType() == Material.LEVER) {
             BlockData data = b.getBlockData();
             if (data instanceof Powerable p && p.isPowered() != n.switchOn()) {
@@ -623,8 +625,11 @@ public final class NetworkManager implements Listener {
         }
     }
 
-    /** The face a transformer's screen goes on: the side facing whoever placed it (south if unknown). */
-    private static BlockFace frontOf(Node n) {
+    /**
+     * The face a block-mounted screen goes on: the side facing whoever placed it. Parts placed before
+     * that was recorded adopt the side facing the nearest player once, then keep it.
+     */
+    private static BlockFace frontOf(Node n, Block b) {
         if (n.facing() != null) {
             try {
                 BlockFace f = BlockFace.valueOf(n.facing());
@@ -633,7 +638,19 @@ public final class NetworkManager implements Listener {
                 // fall through
             }
         }
-        return BlockFace.SOUTH;
+        Location c = b.getLocation().add(0.5, 0.5, 0.5);
+        org.bukkit.entity.Player near = null;
+        double best = 32 * 32;
+        for (org.bukkit.entity.Player p : b.getWorld().getPlayers()) {
+            double d = p.getLocation().distanceSquared(c);
+            if (d < best) { best = d; near = p; }
+        }
+        if (near == null) return BlockFace.SOUTH;
+        double dx = near.getLocation().getX() - c.getX(), dz = near.getLocation().getZ() - c.getZ();
+        BlockFace f = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? BlockFace.EAST : BlockFace.WEST)
+                : (dz > 0 ? BlockFace.SOUTH : BlockFace.NORTH);
+        n.setFacing(f.name());
+        return f;
     }
 
     /** Empties and waxes a panel's sign so nothing shows through its screen and players can't edit it. */

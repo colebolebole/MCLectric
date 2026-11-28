@@ -119,6 +119,37 @@ public final class DeviceScreens {
         return s;
     }
 
+    // ---- battery charger -------------------------------------------------------------------
+
+    public static Screen charger(Node c, NodeReport r) {
+        Screen s = Screen.titled("Charger", Simulator.fmtV(c.ratedVoltage()));
+        if (c.burnt()) {
+            return s.tone(Screen.Tone.FAULT).big("DEAD", NamedTextColor.RED)
+                    .line("Burnt out", NamedTextColor.RED).line("Break and replace", DIM);
+        }
+        if (r.status == NodeStatus.LOOP_FAULT) {
+            return s.tone(Screen.Tone.FAULT).big("--", NamedTextColor.GRAY).line("Loop fault", NamedTextColor.RED);
+        }
+        boolean inputLive = r.voltage > 0;
+        if (!inputLive) {
+            return s.tone(Screen.Tone.IDLE).big("--", NamedTextColor.GRAY)
+                    .line("No input power", DIM).line("Batteries on their own", DIM);
+        }
+        if (r.secondaryVoltage <= 0) {
+            return s.tone(Screen.Tone.ALERT).big("--", NamedTextColor.GRAY)
+                    .line("In " + Simulator.fmtV(r.voltage), NamedTextColor.WHITE)
+                    .line("No battery linked", NamedTextColor.GOLD);
+        }
+        if (r.watts > 1) {
+            s.tone(new Screen.Tone(0x1F5F9F, "▲")).big(kw(r.watts), NamedTextColor.WHITE)
+                    .line("Charging", NamedTextColor.AQUA);
+        } else {
+            s.tone(Screen.Tone.LIVE).big("FULL", NamedTextColor.GREEN).line("Batteries topped up", NamedTextColor.GREEN);
+        }
+        s.line("In " + Simulator.fmtV(r.voltage) + " · Out " + Simulator.fmtV(r.secondaryVoltage), DIM);
+        return s;
+    }
+
     // ---- fuelled generator -----------------------------------------------------------------
 
     public static Screen fuelGenerator(Node n, NodeReport r, dev.mclectric.core.generation.FuelGenerator fg,

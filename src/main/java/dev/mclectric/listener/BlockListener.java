@@ -86,10 +86,8 @@ public final class BlockListener implements Listener {
         Block block = e.getBlockPlaced();
         if (s.network.nodeAt(block).isPresent()) return;
         Node placed = s.network.placeNode(block, id.get());
-        // Transformers and batteries have no front of their own: their screen faces whoever placed them.
-        if (placed.type() == NodeType.TRANSFORMER || id.get() == McItem.GRID_BATTERY) {
-            placed.setFacing(e.getPlayer().getFacing().getOppositeFace().name());
-        }
+        // Every screen faces whoever placed the part (signs already do, by their own rotation).
+        placed.setFacing(e.getPlayer().getFacing().getOppositeFace().name());
         e.getPlayer().sendActionBar(msg("Placed " + id.get().displayName(), NamedTextColor.GREEN));
     }
 

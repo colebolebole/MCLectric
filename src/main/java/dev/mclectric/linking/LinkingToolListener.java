@@ -33,6 +33,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -143,6 +144,10 @@ public final class LinkingToolListener implements Listener {
             return;
         }
         Node node = hit.get();
+        if (p.isSneaking() && ses.mode != Mode.INSPECT) {
+            quickCut(p, ses, node);
+            return;
+        }
         switch (ses.mode) {
             case INSPECT -> {
                 for (Component line : s.gui.describe(node)) p.sendMessage(line);
@@ -313,7 +318,60 @@ public final class LinkingToolListener implements Listener {
             error(p, "Those components are not connected.");
             return;
         }
+        int refund = refund(p, l);
+        spark(a, clicked);
+        bar(p, "Disconnected " + LinkRules.pretty(a.type()) + " -> " + LinkRules.pretty(clicked.type())
+                + " (" + String.format(Locale.ROOT, "%.1f", l.length()) + " blocks, " + refund + " cable returned)"
+                + " - still on this " + LinkRules.pretty(a.type()), NamedTextColor.GREEN);
+    }
 
+    /**
+     * Sneak + right-click in any linking mode: cuts a connection without switching modes.
+     * <ul>
+     *   <li>With a part selected, cuts the line between it and the clicked part (the selection stays).</li>
+     *   <li>A part with a single connection has that line cut straight away.</li>
+     *   <li>A part with several connections becomes the selection; sneak + right-click the other end.</li>
+     * </ul>
+     */
+    private void quickCut(Player p, Session ses, Node clicked) {
+        Node src = ses.hasPending() ? s.network.node(ses.pendingWorld, ses.pendingId) : null;
+        if (src != null && !src.id().equals(clicked.id())) {
+            Link l = s.network.unlink(src, clicked);
+            if (l != null) {
+                int refund = refund(p, l);
+                spark(src, clicked);
+                bar(p, "Cut " + LinkRules.pretty(src.type()) + " - " + LinkRules.pretty(clicked.type())
+                        + " (" + refund + " cable returned) - still on " + sourceName(src, ses.pendingCircuit),
+                        NamedTextColor.GREEN);
+                return;
+            }
+        }
+        List<Link> links = s.network.graph(clicked.key().world()).linksOf(clicked.id());
+        if (links.isEmpty()) {
+            error(p, "Nothing is connected to this " + LinkRules.pretty(clicked.type()) + ".");
+            return;
+        }
+        if (links.size() == 1) {
+            Link only = links.getFirst();
+            UUID otherId = only.from().equals(clicked.id()) ? only.to() : only.from();
+            Node other = s.network.node(clicked.key().world(), otherId);
+            Link l = s.network.removeLink(clicked.key().world(), only.id());
+            if (l == null) return;
+            int refund = refund(p, l);
+            if (other != null) spark(clicked, other);
+            if (src != null && src.id().equals(clicked.id())) ses.clearPending();
+            bar(p, "Cut the only line to this " + LinkRules.pretty(clicked.type())
+                    + (other != null ? " (from the " + LinkRules.pretty(other.type()) + ")" : "")
+                    + " - " + refund + " cable returned", NamedTextColor.GREEN);
+            return;
+        }
+        ses.setPending(clicked, -1);
+        bar(p, "This " + LinkRules.pretty(clicked.type()) + " has " + links.size()
+                + " lines - sneak + right-click the other end of the one to cut", NamedTextColor.YELLOW);
+    }
+
+    /** Gives back the cable a removed link used (survival only). @return items refunded */
+    private int refund(Player p, Link l) {
         CableType type = l.cable();
         McItem item = McItem.cableFor(type);
         int refund = Math.max(1, (int) Math.ceil(l.length() / s.config.cable(type).blocksPerItem()));
@@ -321,10 +379,7 @@ public final class LinkingToolListener implements Listener {
             Map<Integer, ItemStack> leftovers = p.getInventory().addItem(s.items.create(item, refund));
             for (ItemStack st : leftovers.values()) p.getWorld().dropItemNaturally(p.getLocation(), st);
         }
-        spark(a, clicked);
-        bar(p, "Disconnected " + LinkRules.pretty(a.type()) + " -> " + LinkRules.pretty(clicked.type())
-                + " (" + String.format(Locale.ROOT, "%.1f", l.length()) + " blocks, " + refund + " cable returned)"
-                + " - still on this " + LinkRules.pretty(a.type()), NamedTextColor.GREEN);
+        return refund;
     }
 
     // =====================================================================================

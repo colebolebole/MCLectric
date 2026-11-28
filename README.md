@@ -22,7 +22,7 @@ The jar is written to `build/libs/MCLectric-<version>.jar`. Drop it into the ser
 | Wind Turbine (Tier 1/2/3) | lightning rod | 2.5 / 10 / 40 kW. Stronger higher up and in storms; nearby blocks rob it of wind; it feathers above 25 m/s. |
 | Gas / Oil / Coal Generator (Tier 1/2/3) | smoker / blast furnace / furnace | Gas 8 / 60 / 250 kW, oil 15 / 100 / 400 kW, coal 25 / 150 / 600 kW, burning Gas Cans / Oil Barrels / coal (hoppers can feed them). Modes AUTO / ON / OFF. |
 | Grid Battery (Tier 1/2/3) | lodestone | 13.5 / 100 / 1000 kWh. Charges from surplus generation, discharges to cover shortfalls; modes AUTO / CHARGE / OFF. |
-| Battery Charger | waxed cut copper | Charges batteries from utility power (one-way); lets a battery on a transfer switch stay full until an outage. |
+| Battery Charger | waxed cut copper | Charges batteries from utility power (one-way); lets a battery on a transfer switch stay full until an outage. Has a status screen. |
 
 Tier 1 is house-scale; Tiers 2–3 are for power plants, which are simply many generators linked together. Several plants of any mix can feed one grid; solar and wind are dispatched first, then fuel, then batteries. Open the **equipment catalog** with `/mcl menu`.
 | Automatic Transfer Switch | dark oak sign | Utility on the main input, generator or battery on the backup input, output to a panel. Starts the generator and transfers when the utility fails, then transfers back when it returns. |
@@ -46,6 +46,12 @@ Tier 1 is house-scale; Tiers 2–3 are for power plants, which are simply many g
    - Linking to a pole moves the source to that pole, for stringing lines.
    - Right-click the source again to finish.
 3. **Sneak + left-click** cycles the tool's mode: CONNECT → DISCONNECT → INSPECT. Disconnecting refunds the cable.
+4. **Sneak + right-click** cuts a line in any mode except INSPECT:
+   - It cuts the line between the selected part and the one clicked.
+   - A part with only one line has it cut at once.
+   - A part with several lines becomes the selection: sneak + right-click the other end next.
+
+Every status screen (transformers, generators, batteries, chargers) goes on the side facing whoever placed the part. Parts placed before 0.4.1 turn their screen once toward the nearest player.
 
 Rules:
 - **Allowed connections:** generator → pole/transformer; pole → pole/transformer/panel; transformer → pole/transformer/panel; panel circuit → switch/lamp; switch → lamp.

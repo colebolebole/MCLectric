@@ -269,6 +269,13 @@ Check any component with the tool's **INSPECT** mode (below) or by looking at it
 | **DISCONNECT** | First part, then second part: removes the cable and refunds it |
 | **INSPECT** | Prints a live readout: voltage, amps, watts, status |
 
+**Quick unlink:** in CONNECT or DISCONNECT mode, **sneak + right-click** a part to cut a line without changing modes:
+- If you have a part selected, it cuts the line between that part and the one you click. The selection stays, so you can cut several in a row.
+- A part with only one line has that line cut straight away.
+- A part with several lines becomes the selection. Sneak + right-click the other end of the line you want gone.
+
+Cut cable is refunded either way.
+
 ---
 
 ## Part 5 — Long-range power: transmission lines
@@ -374,7 +381,7 @@ A **Grid Battery** (lodestone; sizes in the tier table above) works like real gr
 Wire batteries like any generator: battery → pole or step-up → grid. The `solar` kit pairs eight solar panels with a Tier 2 battery, so the lights stay on at night.
 
 ### Battery Charger
-A **Battery Charger** (waxed cut copper) charges batteries from a supply that can't otherwise reach them. Link power **into** the charger (a step-down, pole, transformer, even solar), then link the charger → battery.
+A **Battery Charger** (waxed cut copper) charges batteries from a supply that can't otherwise reach them. Link power **into** the charger (a step-down, pole, transformer, even solar), then link the charger → battery. Its status screen shows the charging power, or `FULL` once the batteries are topped up.
 - **While its input is live**, it keeps the battery charged. The battery floats: it charges but doesn't discharge.
 - **When the input dies**, the charger goes dark, the battery is on its own, and it can never backfeed through the charger.
 - It accepts household voltages (up to 240 V) and outputs whatever the battery needs.
