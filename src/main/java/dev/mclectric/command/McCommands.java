@@ -107,6 +107,15 @@ public final class McCommands {
                                         .then(Commands.argument("amount", IntegerArgumentType.integer(1, 2304))
                                                 .executes(ctx -> give(s, ctx, IntegerArgumentType.getInteger(ctx, "amount")))))))
                 .then(Commands.literal("inspect").executes(ctx -> inspect(s, ctx.getSource().getSender())))
+                .then(Commands.literal("name")
+                        .executes(ctx -> nameUsage(ctx.getSource().getSender()))
+                        .then(Commands.argument("circuit", IntegerArgumentType.integer(1, 45))
+                                .executes(ctx -> nameCircuit(s, ctx.getSource().getSender(),
+                                        IntegerArgumentType.getInteger(ctx, "circuit"), null))
+                                .then(Commands.argument("name", StringArgumentType.greedyString())
+                                        .executes(ctx -> nameCircuit(s, ctx.getSource().getSender(),
+                                                IntegerArgumentType.getInteger(ctx, "circuit"),
+                                                StringArgumentType.getString(ctx, "name"))))))
                 .then(Commands.literal("reload").requires(IS_ADMIN)
                         .executes(ctx -> reload(s, ctx.getSource().getSender())))
                 .then(Commands.literal("debug").requires(IS_ADMIN)
@@ -128,6 +137,7 @@ public final class McCommands {
         cmd(sender, "/mcl kits", "list ready-made grids (starter, home, solar, backup...)");
         cmd(sender, "/mcl guide starter", "step-by-step build instructions");
         cmd(sender, "/mcl inspect", "read the component you are looking at");
+        cmd(sender, "/mcl name ", "nickname a circuit of the panel you look at, e.g. 3 Basement");
         cmd(sender, "/mcl items", "list every item id");
         if (sender.hasPermission(ADMIN)) {
             cmd(sender, "/mcl kit starter", "get everything for a working grid");
@@ -300,6 +310,41 @@ public final class McCommands {
             return 0;
         }
         for (Component line : s.gui.describe(node.get())) sender.sendMessage(line);
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private static int nameUsage(CommandSender sender) {
+        send(sender, "Look at a panel and use /mcl name <circuit #> <name>, e.g. /mcl name 3 Basement", NamedTextColor.GRAY);
+        send(sender, "Leave the name off to clear it. In the panel window you can also press Q on a circuit.",
+                NamedTextColor.DARK_GRAY);
+        return Command.SINGLE_SUCCESS;
+    }
+
+    /** Names (or with a null name, un-names) a circuit of the panel the player is looking at. */
+    private static int nameCircuit(Services s, CommandSender sender, int circuit, String name) {
+        if (!(sender instanceof Player player)) {
+            send(sender, "Only players can name circuits.", NamedTextColor.RED);
+            return 0;
+        }
+        if (!player.hasPermission("mclectric.use")) {
+            send(sender, "You don't have permission to do that.", NamedTextColor.RED);
+            return 0;
+        }
+        Block block = player.getTargetBlockExact(6);
+        Optional<Node> node = block == null ? Optional.empty() : s.network.nodeAt(block);
+        if (node.isEmpty() || node.get().type() != NodeType.PANEL) {
+            send(sender, "Look at an electrical panel first.", NamedTextColor.RED);
+            return 0;
+        }
+        var ps = node.get().panel();
+        if (circuit > ps.slotCount()) {
+            send(sender, "That panel only has " + ps.slotCount() + " circuits.", NamedTextColor.RED);
+            return 0;
+        }
+        String stored = ps.setLabel(circuit - 1, name);
+        s.network.markDirty(node.get().key().world());
+        send(sender, stored == null ? "Circuit " + circuit + " has no name now." : "Named " + ps.circuitName(circuit - 1) + ".",
+                NamedTextColor.GREEN);
         return Command.SINGLE_SUCCESS;
     }
 

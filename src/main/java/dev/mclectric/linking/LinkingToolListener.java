@@ -158,7 +158,7 @@ public final class LinkingToolListener implements Listener {
             if (clicked.type() == NodeType.PANEL) {
                 s.gui.openCircuitSelect(p, clicked, slot -> {
                     ses.setPending(clicked, slot);
-                    bar(p, "Circuit " + (slot + 1) + " selected - now right-click a switch or lamp",
+                    bar(p, clicked.panel().circuitName(slot) + " selected - now right-click a switch or lamp",
                             NamedTextColor.YELLOW);
                 });
                 return;
@@ -283,7 +283,7 @@ public final class LinkingToolListener implements Listener {
     }
 
     private static String sourceName(Node n, int circuit) {
-        return n.type() == NodeType.PANEL && circuit >= 0 ? "circuit " + (circuit + 1) : "this " + LinkRules.pretty(n.type());
+        return n.type() == NodeType.PANEL && circuit >= 0 ? n.panel().circuitName(circuit) : "this " + LinkRules.pretty(n.type());
     }
 
     private void disconnect(Player p, Session ses, Node clicked) {

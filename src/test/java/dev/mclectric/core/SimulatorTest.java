@@ -594,6 +594,29 @@ class SimulatorTest {
     }
 
     @Test
+    void circuitNicknamesAreCleanedAndUsedInTripMessages() {
+        Node panel = standardFeed(120, 120, 15, 15);
+        PanelState ps = panel.panel();
+        assertEquals("Circuit 1", ps.circuitName(0));
+        assertEquals("Basement", ps.setLabel(0, "  Basement  "));
+        assertEquals("Circuit 1 | Basement", ps.circuitName(0));
+        assertNull(ps.setLabel(1, "   "), "blank clears");
+        assertEquals("Circuit 2", ps.circuitName(1));
+        assertEquals("Garage", ps.setLabel(1, "§cGar§lage"), "formatting codes stripped");
+        assertEquals(PanelState.MAX_LABEL, ps.setLabel(1, "x".repeat(60)).length(), "capped");
+
+        // Swapping the breaker keeps the circuit's name.
+        ps.setCircuit(0, null);
+        ps.setCircuit(0, new BreakerSlot(15));
+        assertEquals("Circuit 1 | Basement", ps.circuitName(0));
+
+        link(panel, lamp(120, 10_000), 0, CableType.UNDERGROUND); // ~83A on 15A: instant trip
+        SimulationResult r = sim.solve(g, avail, 0);
+        SimEvent trip = r.events().stream().filter(e -> e.type() == SimEvent.Type.TRIP).findFirst().orElseThrow();
+        assertTrue(trip.reason().startsWith("Circuit 1 | Basement tripped"), trip.reason());
+    }
+
+    @Test
     void linkRulesEnforceHierarchy() {
         Node gen = gen(230, 1000);
         Node panel = panel(120, 100, 15);

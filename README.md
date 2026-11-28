@@ -87,6 +87,7 @@ The grid is solved once per second, and again right away after any change.
 | `/mclectric get <item> [amount]` | `mclectric.admin` | Give yourself items (`/mclectric items` lists the ids). |
 | `/mclectric give <players> <item> [amount]` | `mclectric.admin` | Give items to players. |
 | `/mclectric inspect` | — | Readout of the component you're looking at. |
+| `/mclectric name <circuit> [name]` | — | Nickname a circuit of the panel you're looking at, e.g. `Circuit 3 \| Basement`. In the panel window you can also press Q on a circuit, or click it with a renamed Name Tag. |
 | `/mclectric debug` | `mclectric.admin` | Grid statistics and recent events. |
 | `/mclectric reload` | `mclectric.admin` | Re-read `config.yml`. |
 

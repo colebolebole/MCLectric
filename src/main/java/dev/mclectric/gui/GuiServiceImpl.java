@@ -21,7 +21,10 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
+import io.papermc.paper.event.player.AsyncChatEvent;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
@@ -155,6 +158,13 @@ public final class GuiServiceImpl implements GuiService, Listener {
      * Dragging an item onto a single slot is how many players "place" a breaker; treat a drag that
      * touches exactly one panel slot as a left-click on it.
      */
+    /** Catches the chat message a player types to name a circuit. Runs async. */
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onChat(AsyncChatEvent e) {
+        String text = PlainTextComponentSerializer.plainText().serialize(e.message());
+        if (panels.handleChat(e.getPlayer(), text)) e.setCancelled(true);
+    }
+
     @EventHandler(ignoreCancelled = false)
     public void onDrag(InventoryDragEvent e) {
         Inventory top = e.getView().getTopInventory();
@@ -286,7 +296,8 @@ public final class GuiServiceImpl implements GuiService, Listener {
                     if (b == null) continue;
                     CircuitReport cr = r.circuit(i);
                     double load = cr == null ? 0 : cr.amps;
-                    out.add(plain("#" + (i + 1) + " " + b.amps() + "A " + breakerWord(b) + " " + amps(load)));
+                    String name = ps.label(i) == null ? "" : " | " + ps.label(i);
+                    out.add(plain("#" + (i + 1) + name + "  " + b.amps() + "A " + breakerWord(b) + " " + amps(load)));
                 }
             }
             case SWITCH -> {

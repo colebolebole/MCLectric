@@ -63,6 +63,7 @@ class GenerationTest {
         Node p = Node.panel(new BlockKey("w", 1, 2, 3), 120, 12);
         p.panel().setMain(new BreakerSlot(100));
         p.panel().setCircuit(3, new BreakerSlot(20));
+        p.panel().setLabel(3, "Kitchen");
         Node l = Node.light(new BlockKey("w", 4, 5, 6), 120, 60);
         g.addNode(p);
         g.addNode(l);
@@ -76,6 +77,8 @@ class GenerationTest {
         assertEquals(1, back.links().size());
         Node p2 = back.nodeAt(new BlockKey("w", 1, 2, 3)).orElseThrow();
         assertEquals(20, p2.panel().circuit(3).amps());
+        assertEquals("Circuit 4 | Kitchen", p2.panel().circuitName(3));
+        assertNull(p2.panel().label(0));
         assertNull(p2.panel().circuit(0));
         assertEquals(100, p2.panel().main().amps());
         assertEquals(3, back.links().iterator().next().circuit());

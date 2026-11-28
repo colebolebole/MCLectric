@@ -190,6 +190,11 @@ Controls in the panel window:
 - **Left-click** a breaker to switch it ON/OFF, or to reset it after a trip.
 - **Right-click** a breaker to take it out.
 - Hover over a breaker to see its live load, e.g. `Load: 1.5A / 15A (10%)`.
+- **Nickname a circuit** so you know what it feeds, for example `Circuit 3 | Basement`:
+  - Hover over it and press **Q** (the drop key), then type the name in chat (`clear` removes it, `cancel` keeps it).
+  - Or click it with a Name Tag you renamed in an anvil.
+  - Or look at the panel and run `/mcl name 3 Basement`.
+  - Names belong to the circuit, not the breaker, so swapping breakers keeps them. They show in the panel window, the circuit picker, inspect readouts, trip messages and the linking tool.
 
 ### Step 6 — Place the switch and lamps
 Place a **Light Switch (120V)** (lever) by the door and three **Redstone Lamps (120V)** on the ceiling.
@@ -488,6 +493,7 @@ Edit `plugins/MCLectric/config.yml`, then run `/mcl reload`. Item materials and 
 | `/mcl guide <kit>` | anyone | Step-by-step build instructions |
 | `/mcl items` | anyone | Clickable list of item ids |
 | `/mcl inspect` | anyone | Readout of the component you're looking at |
+| `/mcl name <circuit> [name]` | anyone | Nickname a circuit of the panel you're looking at (no name clears it) |
 | `/mcl kit <kit> [players]` | admin | Hand out a kit (with its build steps) |
 | `/mcl get <item> [amount]` | admin | Give yourself items |
 | `/mcl give <players> <item> [amount]` | admin | Give items to players |

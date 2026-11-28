@@ -57,7 +57,7 @@ public final class LinkRules {
         if (up.type() == NodeType.PANEL) {
             PanelState p = up.panel();
             if (circuit < 0 || circuit >= p.slotCount()) return "Select a circuit in the panel first.";
-            if (p.circuit(circuit) == null) return "Install a breaker in circuit " + (circuit + 1) + " first.";
+            if (p.circuit(circuit) == null) return "Install a breaker in " + p.circuitName(circuit) + " first.";
         }
         if (down.type() == NodeType.TRANSFER_SWITCH) {
             int input = transferInputFor(up);

@@ -37,6 +37,14 @@ final class PanelGui {
     static final int FIRST_CIRCUIT_SLOT = 18;
     static final int MAX_CIRCUITS = 36;
     private static final int NO_SLOT = Integer.MIN_VALUE;
+    private static final Component RENAME_HINT = txt("Q (drop key) or a Name Tag: rename circuit", NamedTextColor.AQUA);
+    /** How long a "type the circuit's name in chat" prompt waits. */
+    private static final long PROMPT_MS = 60_000L;
+
+    /** A pending chat rename: which panel slot, and until when. */
+    private record Prompt(String world, java.util.UUID panel, int slot, long until) { }
+
+    private final java.util.Map<java.util.UUID, Prompt> prompts = new java.util.concurrent.ConcurrentHashMap<>();
 
     private final Services s;
 
@@ -112,11 +120,12 @@ final class PanelGui {
 
     private ItemStack circuitIcon(Node panel, int index, NodeReport rep, GridGraph graph, boolean select) {
         BreakerSlot b = panel.panel().circuit(index);
-        String label = "Circuit " + (index + 1);
+        String label = panel.panel().circuitName(index);
         if (b == null) {
-            List<Component> lore = select
+            List<Component> lore = new ArrayList<>(select
                     ? List.of(plain("Install a breaker in that slot first"))
-                    : List.of(plain("Click with a breaker on your cursor to install"));
+                    : List.of(plain("Click with a breaker on your cursor to install")));
+            if (!select) lore.add(RENAME_HINT);
             return icon(Material.LIGHT_GRAY_STAINED_GLASS_PANE, txt(label + " - empty", NamedTextColor.GRAY), lore, false);
         }
         CircuitReport cr = rep.circuit(index);
@@ -125,6 +134,7 @@ final class PanelGui {
         int[] devices = countDevices(graph, panel, index);
         int insertAt = 2; // after "State" and "Load"
         lore.add(insertAt, plain("Devices: " + devices[0] + " switches, " + devices[1] + " lamps"));
+        if (!select) lore.add(RENAME_HINT);
         return breakerIcon(b, false, label, lore);
     }
 
@@ -215,6 +225,31 @@ final class PanelGui {
         BreakerSlot b = main ? st.main() : st.circuit(which);
         ItemStack cursor = p.getItemOnCursor();
         boolean holding = holding(cursor);
+
+        // Renaming a circuit: Q (drop) starts a chat prompt; a named Name Tag applies its name.
+        if (!main && (click == ClickType.DROP || click == ClickType.CONTROL_DROP)) {
+            prompts.put(p.getUniqueId(), new Prompt(panel.key().world(), panel.id(), which,
+                    System.currentTimeMillis() + PROMPT_MS));
+            p.closeInventory();
+            p.sendMessage(txt("Type a name for " + st.circuitName(which) + " in chat (max "
+                    + PanelState.MAX_LABEL + " characters).", NamedTextColor.AQUA));
+            info(p, "Type 'clear' to remove its name, or 'cancel' to keep it.");
+            return;
+        }
+        if (!main && holding && cursor.getType() == Material.NAME_TAG) {
+            Component tagName = cursor.getItemMeta() == null ? null : cursor.getItemMeta().displayName();
+            if (tagName == null) {
+                error(p, "Rename the Name Tag in an anvil first, or press Q on the circuit to type a name.");
+                return;
+            }
+            String name = st.setLabel(which, net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
+                    .plainText().serialize(tagName));
+            s.network.markDirty(panel.key().world());
+            clickSound(p);
+            info(p, "Named " + st.circuitName(which) + (name == null ? " (name cleared)" : ""));
+            render(inv, panel, false);
+            return;
+        }
 
         if (b == null) {
             if (!holding) {
@@ -314,6 +349,38 @@ final class PanelGui {
         boolean ok = tryInstall(p, panel, target, item);
         if (ok) render(inv, panel, false);
         return ok;
+    }
+
+    /**
+     * Called from the (async) chat event: if this player was asked to name a circuit, takes the
+     * message and applies it on the main thread.
+     *
+     * @return true if the message was consumed as a circuit name
+     */
+    boolean handleChat(Player p, String text) {
+        Prompt pr = prompts.remove(p.getUniqueId());
+        if (pr == null || System.currentTimeMillis() > pr.until()) return false;
+        Bukkit.getScheduler().runTask(s.plugin, () -> applyName(p, pr, text));
+        return true;
+    }
+
+    private void applyName(Player p, Prompt pr, String text) {
+        Node panel = s.network.node(pr.world(), pr.panel());
+        if (panel == null || panel.type() != NodeType.PANEL) {
+            error(p, "That panel is gone.");
+            return;
+        }
+        PanelState st = panel.panel();
+        String t = text.strip();
+        if (t.equalsIgnoreCase("cancel")) {
+            info(p, "Rename cancelled.");
+        } else {
+            String name = st.setLabel(pr.slot(), t.equalsIgnoreCase("clear") || t.equals("-") ? null : t);
+            s.network.markDirty(panel.key().world());
+            p.sendMessage(txt(name == null ? "Circuit " + (pr.slot() + 1) + " has no name now."
+                    : "Named " + st.circuitName(pr.slot()) + ".", NamedTextColor.GREEN));
+        }
+        if (p.isOnline()) open(p, panel);
     }
 
     void select(Player p, Node panel, int slot, IntConsumer onSelect) {

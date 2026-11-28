@@ -504,7 +504,7 @@ public final class Simulator {
                     s.setState(BreakerState.TRIPPED);
                     s.setHeat(0);
                     events.add(new SimEvent(SimEvent.Type.TRIP, panel.id(), i, amps,
-                            String.format("Circuit %d tripped at %.1fA on a %dA breaker", i + 1, amps, s.amps())));
+                            String.format("%s tripped at %.1fA on a %dA breaker", ps.circuitName(i), amps, s.amps())));
                     cr.status = NodeStatus.TRIPPED;
                     markCircuit(panel, i, NodeStatus.TRIPPED);
                     continue;

@@ -109,7 +109,9 @@ public final class FailureEffectsImpl implements FailureEffects {
     private static String componentName(SimEvent event, Node node) {
         int c = event.circuit();
         if (c == SimEvent.MAIN) return "Main breaker";
-        if (c >= 0) return "Circuit " + (c + 1) + " breaker";
+        if (c >= 0) {
+            return (node != null && node.panel() != null ? node.panel().circuitName(c) : "Circuit " + (c + 1)) + " breaker";
+        }
         String pretty = node == null ? "component" : LinkRules.pretty(node.type());
         return Character.toUpperCase(pretty.charAt(0)) + pretty.substring(1);
     }
